@@ -124,11 +124,6 @@ gpx/     # traces téléphone — hors git
 
 Sauvegarde : Nextcloud suffit tant que `brut/` est conservé, tout le reste se régénère.
 
-## Documentation algorithmique
-
-Le journal de dev détaillé (géométrie, coutures, nadir — la mécanique interne de
-`blend_stitch.py`) reste en local, volontairement **non publié**.
-
 ## Licence du code
 
 MIT (voir LICENSE). Les panoramas publiés sur Panoramax sont sous licence libre
