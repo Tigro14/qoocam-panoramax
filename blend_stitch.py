@@ -503,7 +503,7 @@ if SEAM_SMOOTH:
         seam_map[i] = (np.clip(np.polyval(cf, y), lo, hi).astype(np.int32), c0, lo, hi, dis)
         print(f"couture lissée {c0:.0f}px -> {seam_map[i][0].min()}..{seam_map[i][0].max()} px")
 
-# --- étape 4 de QooCam (QOOCAM_ALGO.md, flot optique dans le recouvrement) : aucun yaw/pitch/roll
+# --- étape 4 de QooCam (flot optique dans le recouvrement) : aucun yaw/pitch/roll
 # constant n'aligne une scène avec parallaxe (kiosque à 1-3 m = 10-20 px aux coutures, mesuré : la
 # corrélation de tuiles L/R y est du bruit) -> toute horizontale (mer, toits) est cassée. Le flot
 # dense mesure le décalage LOCAL réel et on le soustrait par pixel : L glisse de +f/2, R de -f/2

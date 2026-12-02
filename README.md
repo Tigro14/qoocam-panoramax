@@ -126,10 +126,8 @@ Sauvegarde : Nextcloud suffit tant que `brut/` est conservé, tout le reste se r
 
 ## Documentation algorithmique
 
-- [QOOCAM_ALGO.md](QOOCAM_ALGO.md) — reverse-engineering de QooCam Studio
-  (`kandaostitching-v3`, shaders GLSL, protobufs) **et** journal de détail de
-  `blend_stitch.py` : pourquoi le stitch ffmpeg seul échouait, d'où viennent le yaw/roll/
-  pitch, le coût relatif de couture, le multibande, le nadir multi-échelles.
+Le journal détaillé (reverse-engineering de QooCam Studio et mécanique interne de
+`blend_stitch.py`) reste en local dans `QOOCAM_ALGO.md` — volontairement **non publié**.
 
 ## Licence du code
 
