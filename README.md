@@ -4,7 +4,8 @@ Transformer des JPG dual-fisheye 96 MP de la QooCam 3 Ultra en panoramas
 équirectangulaires publiés sur [Panoramax](https://panoramax.fr) (photo de rue libre,
 IGN / OpenStreetMap France), **entièrement sous Linux** — QooCam Studio (privateur,
 Windows/macOS seulement) n'est jamais nécessaire. Ce dépôt fait le stitch, le nadir et
-l'injection GPS ; l'upload utilise le client officiel `panoramax_cli`.
+l'injection GPS ; l'upload utilise [panoramax_cli](https://docs.panoramax.fr/cli/), le
+client officiel du projet Panoramax.
 
 Le chemin complet tient en trois étapes : **prendre les vues** → **les traiter** →
 **les uploader**. Chaque étape est détaillée ci-dessous dans l'ordre.
@@ -13,9 +14,11 @@ Le chemin complet tient en trois étapes : **prendre les vues** → **les traite
 
 - une **QooCam 3 Ultra** (ou tout boîtier sortant des JPG dual-fisheye avec GPS dans les
   EXIF), une **powerbank USB-C** (autonomie caméra ~50 min) et une SD rapide (V60/V90) ;
-- Linux avec `python3` + `numpy` + `opencv-python` + `exiftool`
-  (`sudo apt install python3-numpy python3-opencv libimage-exiftool-perl`) ;
-- le client d'upload : `pip install panoramax_cli` ;
+- Linux avec **exiftool** + numpy/opencv par les paquets du système :
+  `sudo apt install libimage-exiftool-perl python3-numpy python3-opencv` ;
+- le client d'upload (PyPI — le pip système est bloqué sur les distros récentes) :
+  `uv tool install panoramax_cli` (ou `pipx install panoramax_cli`) ;
+- variante tout-en-venv si vous préférez : `uv venv && uv pip install -r requirements.txt` ;
 - un **compte sur une instance Panoramax** ([panoramax.ign.fr](https://panoramax.ign.fr),
   [panoramax.openstreetmap.fr](https://panoramax.openstreetmap.fr)…) — **lisez les CGU
   sur le site une fois connecté**, sinon l'upload répond 403.
@@ -108,6 +111,17 @@ Tant que `brut/` est conservé, tout le reste se régénère.
 
 [DEVELOPERS.md](DEVELOPERS.md) — ce que fait le stitcher en détail, pourquoi pas QooCam
 Studio, les constantes de calibration par série et l'outillage de développement.
+
+## Crédits
+
+- l'équipe [Panoramax](https://panoramax.fr) — la plateforme et son client d'upload
+  [panoramax_cli](https://pypi.org/project/panoramax_cli/) (MIT, non réimplémenté ici) ;
+- [sgblur](https://github.com/cquest/sgblur) — le floutage visages/plaques, fait côté
+  serveur Panoramax ;
+- le [wiki OSM (Kandao QooCam 3)](https://wiki.openstreetmap.org/wiki/Images_for_Panoramax/The_camera/Kandao_QooCam_3)
+  et les forums Mapillary/GéoCommuns — les réglages caméra validés ci-dessus ;
+- Kandao — la calibration optique usine embarquée dans les EXIF des JPG, que ce stitcher
+  utilise comme source de géométrie.
 
 ## Licence du code
 

@@ -1,0 +1,5 @@
+# pipeline : python3 + exiftool (binaire, a part : sudo apt install libimage-exiftool-perl)
+# uv pip install -r requirements.txt   ou   python3 -m pip install -r requirements.txt
+numpy
+opencv-python
+panoramax_cli

@@ -18,3 +18,4 @@ secrets.env
 # journal dev detaille : local seulement
 QOOCAM_ALGO.md
 __pycache__/
+.venv/
