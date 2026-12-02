@@ -69,7 +69,10 @@ et le liseré noir qui protège le bord a disparu : il faisait 35–170 px selon
 2025, presque rien en 2026. Le fit du masque de validité (scan du bord noir depuis le
 centre) ne trouve donc plus de mesures — il doit alors retomber sur le cercle nominal
 (garde `len(pts) < 10` dans `blend_stitch.py` : sans lui, la vue plonge dans un
-IndexError, et c'est ce qui a cassé 6 vues du QC 2026).
+IndexError, et c'est ce qui a cassé 6 vues du QC 2026). Les fits 2026 qui trouvent
+quand même 100–900 points (scène sombre) retombent à ±3 px du cercle nominal : ils
+rognent ~20 px dans les bandes déjà masquées des coutures/nadir, sans effet visible —
+les compteurs des deux modules se recouvrent, aucun seuil plus strict ne les sépare.
 
 ## Outillage de développement
 
