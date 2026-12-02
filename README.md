@@ -1,126 +1,113 @@
 # QooCam 3 Ultra → Panoramax
 
-Pipeline **100 % linux** pour la photo de rue libre : des JPG dual-fisheye 96 MP de la
-QooCam 3 Ultra (GPS dans les EXIF) vers des panoramas équirectangulaires publiables sur
-[Panoramax](https://panoramax.fr) (plateforme IGN / OpenStreetMap France). QooCam Studio
-n'existe pas sous Linux — tout est fait maison ici :
+Transformer des JPG dual-fisheye 96 MP de la QooCam 3 Ultra en panoramas
+équirectangulaires publiés sur [Panoramax](https://panoramax.fr) (photo de rue libre,
+IGN / OpenStreetMap France), **entièrement sous Linux** — QooCam Studio (privateur,
+Windows/macOS seulement) n'est jamais nécessaire. Ce dépôt fait le stitch, le nadir et
+l'injection GPS ; l'upload utilise le client officiel `panoramax_cli`.
 
-- **stitcher maison** (`blend_stitch.py`) : rendu équirect par lentille avec la
-  **calibration usine lue dans les EXIF** (champ `LENS=`, modèle fisheye équisistant +
-  pose du rig), couture choisie par azimut puis chemin DP lissé, correction du pitch
-  résiduel du rig par vue, accord photométrique, assemblage **multibande** (pyramide de
-  Laplacian) ;
-- **suppression de l'opérateur au nadir** : masque de silhouette fixe
-  (`make_op_mask.py`) affiné par vue (`make_dyn_mask.py`, 25 vues → masque dynamique),
-  trou rebouché par un faux-sol synthétique multi-échelles dans l'espace panoramique ;
-- **réinjection GPS / horodatage / Make-Model** dans les panoramas (le stitch jette les
-  EXIF, et Panoramax en a absolument besoin) ;
-- floutage visages/plaques fait **côté serveur** Panoramax (moteur
-  [sgblur](https://github.com/cquest/sgblur)) — rien de local.
+Le chemin complet tient en trois étapes : **prendre les vues** → **les traiter** →
+**les uploader**. Chaque étape est détaillée ci-dessous dans l'ordre.
 
-## Pourquoi pas QooCam Studio ?
+## Ce qu'il faut
 
-Le post-processing officiel (décrit tel quel dans la
-[wiki OSM](https://wiki.openstreetmap.org/wiki/Images_for_Panoramax/The_camera/Kandao_QooCam_3),
-qui appelle des alternatives libres) est **manual, par séquence, sur logiciel privateur
-limité à Windows/macOS** : créer un projet, importer les JPG + .kvar, accepter « merge »,
-régler l'horizon, la correction des franges, le mode de stitch et l'enhancement à tâtons,
-corriger la couleur si besoin, poser un logo au nadir, réorienter chaque vue à la souris
-avec une grille, puis relancer l'export à la main. **Dix étapes fastidieuses par sortie**,
-répétables uniquement par le même humain le même jour. D'où ce pipeline : une commande,
-résultat déterministe, et la wiki invite à y documenter les pipelines FOSS.
+- une **QooCam 3 Ultra** (ou tout boîtier sortant des JPG dual-fisheye avec GPS dans les
+  EXIF), une **powerbank USB-C** (autonomie caméra ~50 min) et une SD rapide (V60/V90) ;
+- Linux avec `python3` + `numpy` + `opencv-python` + `exiftool`
+  (`sudo apt install python3-numpy python3-opencv libimage-exiftool-perl`) ;
+- le client d'upload : `pip install panoramax_cli` ;
+- un **compte sur une instance Panoramax** ([panoramax.ign.fr](https://panoramax.ign.fr),
+  [panoramax.openstreetmap.fr](https://panoramax.openstreetmap.fr)…) — **lisez les CGU
+  sur le site une fois connecté**, sinon l'upload répond 403.
 
-## Dépendances
+## 1. Prendre les vues
 
-`python3` + `numpy` + `opencv-python` + `exiftool`, et pour l'upload :
-`uv tool install panoramax_cli`.
-
-## Utilisation
-
-```bash
-# stitch d'une séquence (IN = dossier de Interval_*.JPG, sortie 12672×6336) + injection EXIF
-./pipeline.sh brut/20250508_155446_Interval seq/20250508
-
-# une vue seule, avec réglages fins (W H shift_deg dy_r)
-python3 blend_stitch.py SRC.JPG DST.jpg [12672 6336] [shift_deg] [dy_r]
-
-# masques nadir : base (silhouette opérateur, une fois par type de boîtier/taille)
-python3 make_op_mask.py                      # -> op_mask_mai2025.png (versionné, sert de base)
-python3 make_dyn_mask.py 'brut/.../Interval_*.JPG'   # -> *.opm.png par vue (affinage dynamique)
-
-# options de contrôle
-python3 sharp.py seq/20250508                # score de netteté (variance de Laplacien)
-./qc10.sh brut/SEQUENCE                      # stitch demi-résolution de 10 vues + planches QC
-python3 test_calib.py                        # auto-test du parseur de calibration EXIF
-```
-
-Le stitch est paramétrique : les géométries de masque et de couture suivent les
-constantes de calibration de la série (le yaw des axes des lentilles vient des EXIF de
-chaque série, mesuré 179,90° en 2025 et 179,97° en 2026 — le boîtier a été réparé entre
-les deux). **Revalider ces constantes sur chaque nouvelle série** avant de conclure.
-
-## Upload Panoramax
-
-Vérification locale (simule le découpage serveur, rien n'est envoyé) :
-
-```bash
-panoramax_cli check-sequences seq/20250508
-```
-
-Doit sortir « All pictures have valid EXIF metadata ». Deux avertissements sont normaux
-avec cette caméra : pas de cap (le QooCam n'a pas de boussole — le serveur recalcule
-depuis la trajectoire GPS) et pas de précision GPS (le serveur l'estime depuis le DOP).
-
-Envoi, après `panoramax_cli login` :
-
-```bash
-panoramax_cli upload seq/20250508 --api-url https://panoramax.ign.fr
-```
-
-(ou l'instance [panoramax.fr](https://panoramax.fr), ou le bouton « Upload » du site).
-Vérifier le rendu publié une fois le traitement fini : le floutage automatique rate
-parfois un visage de profil ou une plaque de biais, un outil de correction est intégré.
-
-## Prise de vue — Qoocam 3 Ultra
-
-**Réglages caméra** (valeurs vérifiées : FAQ Kandao, wiki OSM, forums Mapillary/GéoCommuns) :
+Réglages caméra (vérifiés : FAQ Kandao, wiki OSM, forums Mapillary/GéoCommuns) :
 
 - mode **Interval**, **96 MP, JPG seul** — pas de DNG en intervalle (183 Mo × 0,5/s =
   91 Mo/s, sature l'écriture pour un gain minime) ;
-- l'intervalle réglé est une **latence ajoutée après sauvegarde** ; le cadencement réel
-  vaut `max(shutter + 2 s, taille ÷ vitesse SD × 120 %)`. Le 2 s n'est garanti qu'en
-  **exposition manuelle : shutter 1/200–1/500 le jour, ISO auto** (le shutter auto
-  allonge silencieusement l'intervalle) ;
-- **DR Boost OFF** : activé, il bride la photo à 24 MP (ISO 6–100). À 96 MP, compenser
-  par l'**EV** : +0,0 ciel bleu dégagé, +0,3 rues étroites/ombrées, +0,3–0,7 ciel blanc
-  — on crame le ciel, on protège la rue ;
-- AWB, anti-flicker **50 Hz**, timer OFF, GPS accroché avant de partir (accroche vite).
+- **exposition manuelle, shutter 1/200–1/500 le jour, ISO auto** : l'intervalle réglé
+  est une latence *après* sauvegarde, le cadencement réel vaut
+  `max(shutter + 2 s, taille ÷ vitesse SD × 120 %)` — en tout auto le shutter s'allonge
+  et l'intervalle s'envole silencieusement ;
+- **DR Boost OFF** : activé il bride la photo à 24 MP. À 96 MP compenser par l'**EV** :
+  +0,0 ciel bleu, +0,3 rues ombragées, +0,3–0,7 ciel blanc — on crame le ciel, on
+  protège la rue ;
+- AWB, anti-flicker **50 Hz**, timer OFF, GPS accroché avant de partir.
 
-**Espacement des vues** — distance = vitesse × intervalle : marche ~2,5–3 m ✓,
-vélo 20 km/h ~11 m ✓ (viser ≤ ~15 m, la wiki OSM recommande 5–10 m), **voiture
-50 km/h ~28 m ✗** : au-delà le flow du viewer se casse et Panoramax peut scinder la
-séquence. Pour rouler plus vite que le vélo, passer en **vidéo 8K@30** (150 Mbps) et
-extraire les frames dans le pipeline — contrepartie : 19 px/degré contre 35 natifs.
+**Espacement des vues** — distance = vitesse × intervalle : marche ~3 m ✓, vélo
+20 km/h ~11 m ✓ (viser ≤ ~15 m), voiture 50 km/h ~28 m ✗ — au-delà Panoramax peut
+scinder la séquence. Un trou > ~15 m dans la trace (feu rouge, pause) la scinde aussi.
 
-**Endurance** — autonomie ~50 min seulement : **powerbank USB-C** (port d'alim séparé).
-Écriture ~19 Mo/s : le stockage interne (~100 Go) tient ~2 500 vues ≈ 1 h 25 de tournage,
-la SD s'ajoute en écriture simultanée (V60/V90 conseillée, la limite réelle est le
-shutter, pas l'écriture ; un SSD externe n'étend que la capacité).
+**Montage** — le boîtier n'a **pas de boussole** : fixer l'objectif avant vers l'avant
+du déplacement (Panoramax recalcule l'orientation depuis la trace GPS), caméra tendue à
+~1,5–2 m, allure régulière, commencer et finir sur le trottoir.
 
-**Montage** — le boîtier n'a **pas de boussole** : pas de cap dans les EXIF, Panoramax
-recalcule l'orientation depuis la trace GPS. Fixer l'objectif avant vers l'avant du
-déplacement, caméra tendue à ~1,5–2 m, allure régulière, commencer et finir sur le
-trottoir. Un trou > ~15 m dans la trace (feu rouge, pause) scinde la séquence :
-à accepter ou à rattraper sur le segment.
+## 2. Traiter une sortie
 
-## Organisation des fichiers
+Depuis ce dossier, dans l'ordre (`IN` = dossier des `Interval_*.JPG` déchargés de la
+caméra, `OUT` = dossier de sortie à créer) :
+
+```bash
+./qc10.sh brut/SEQUENCE                  # contrôle rapide : 10 vues stitchées demi-rés
+                                         # + planches des coutures (avant de tout lancer)
+python3 make_dyn_mask.py 'brut/SEQUENCE/Interval_*.JPG'
+                                         # masque nadir par vue (votre silhouette sous
+                                         # l'appareil) — régénéré à chaque sortie
+./pipeline.sh brut/SEQUENCE seq/SORTIE   # stitch pleine résolution + réinjection GPS
+                                         # (~83 s/vue : 250 vues ≈ 35 min)
+python3 sharp.py seq/SORTIE              # liste les vues floues (mouvement de marche),
+                                         # les supprimer avant d'uploader
+```
+
+Le nadir : `make_dyn_mask.py` affine le gabarit de silhouette `op_mask_mai2025.png`
+(à ne régénérer que si vous changez de boîtier ou de taille : `make_op_mask.py`).
+Sans masque, vous apparaissez debout au pied de chaque panorama.
+
+## 3. Uploader sur Panoramax
+
+```bash
+panoramax_cli check-sequences seq/SORTIE   # local, rien n'est envoyé : simule le
+                                           # découpage serveur, vérifie GPS/date dans les EXIF
+panoramax_cli login --api-url https://panoramax.ign.fr   # ouvre le navigateur une fois
+panoramax_cli upload --api-url https://panoramax.ign.fr --wait seq/SORTIE
+```
+
+Doit sortir « All pictures have valid EXIF metadata ». Deux avertissements sont normaux
+avec cette caméra : pas de cap (pas de boussole, le serveur recalcule depuis la trace
+GPS) et pas de précision GPS (le serveur l'estime depuis le DOP). Choisissez la licence
+à l'upload (CC-BY ou CC-BY-SA) ; le floutage visages/plaques est fait côté serveur —
+vérifier le rendu publié et corriger les ratés avec l'outil intégré du site.
+
+## À quoi sert chaque fichier
+
+| Fichier | Rôle | Quand le lancer |
+|---|---|---|
+| `pipeline.sh` | **la commande à utiliser** : stitch de toute la séquence + réinjection GPS/EXIF | à chaque sortie |
+| `blend_stitch.py` | assemble les deux fisheyes en un panorama sans coupure (le cœur du projet) | appelé par `pipeline.sh` |
+| `make_dyn_mask.py` | affine par vue le masque de votre silhouette au nadir | à chaque sortie, **avant** `pipeline.sh` |
+| `make_op_mask.py` | fabrique le gabarit de silhouette (`op_mask_mai2025.png`) | une fois par boîtier/taille |
+| `sharp.py` | score de netteté, signale les vues floues | après le stitch |
+| `qc10.sh` | pré-contrôle des coutures sur 10 vues demi-résolution | avant un run complet, par série |
+| `show_mask.py` | affiche le trou nadir effectivement comblé (debug) | doute sur le rendu |
+| `test_calib.py` | auto-test du parseur de calibration EXIF | en developing le stitch |
+| `op_mask_mai2025.png` | gabarit de silhouette de la caméra actuelle | (donnée, ne pas toucher) |
+
+## Organisation des données
 
 ```
-brut/    # exports carte (JPG dual-fisheye + .kvar IMU), jamais touchés — hors git (gros)
-seq/     # panoramas équirect par sortie — hors git (régénérables depuis brut/)
-gpx/     # traces téléphone — hors git
-*.opm.png  # masques nadir dynamiques par vue — hors git, régénérables
+brut/        exports carte de la caméra (JPG dual-fisheye + .opm.png générés à côté) — hors git (gros)
+seq/         panoramas équirect par sortie — hors git (régénérables depuis brut/)
+gpx/         traces téléphone — hors git
+secrets.env  tokens API Panoramax — hors git (voir secrets.env.example)
 ```
+
+Tant que `brut/` est conservé, tout le reste se régénère.
+
+## Pour aller plus loin
+
+[DEVELOPERS.md](DEVELOPERS.md) — ce que fait le stitcher en détail, pourquoi pas QooCam
+Studio, les constantes de calibration par série et l'outillage de développement.
 
 ## Licence du code
 

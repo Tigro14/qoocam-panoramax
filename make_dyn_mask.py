@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Masque nadir DYNAMIQUE par vue (v26, accepte 2026-12-02 sur 000053/000138).
+"""Masque nadir par vue : affine la silhouette de l'operateur sous l'appareil, a lancer
+sur toute une sequence AVANT pipeline.sh ; ecrit un .opm.png cote de chaque JPG source,
+que blend_stitch.py releve automatiquement. Il faut >= 7 vues (stat p90 sur la serie).
+Usage: make_dyn_mask.py 'brut/SEQ/Interval_*.JPG' [op_mask_mai2025.png]
+Details internes (v26, accepte 2026-12-02 sur 000053/000138) :
 Noyau = p90 temporel < 30 (vetements/rig, jamais eclairer) OUVERT a 301 : l'ouverture
 tue le pont qui soude l'ombre portee de l'operateur (fixe lui aussi dans le repere lentille)
 au corps -> plus de protuberance sur la voiture noire (reproche 000053/000034).

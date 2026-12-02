@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Masque nadir (silhouette du porteur) : ellipse dans chaque lentille.
+"""Gabarit de base du masque nadir (silhouette du porteur) : ellipse dans chaque lentille.
+Une fois par boiiier/taille ; make_dyn_mask.py l'affine ensuite vue par vue.
 Le porteur PORTE l'appareil -> sa silhouette est a la meme place dans le repere des lentilles
 quelle que soit la rue. L'ellipse est reglee visuellement sur une vue de la serie.
 Usage: make_op_mask.py [SRC] [OUT]"""
