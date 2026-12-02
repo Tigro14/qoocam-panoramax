@@ -28,10 +28,15 @@ print('ilots du masque de base:', boxes)
 
 yy_, xx_ = np.mgrid[0:base.shape[0], 0:base.shape[1]]
 E = np.zeros(base.shape, bool)                      # geometrie fixe en repere lentille (opérateur porte l'appareil)
-for hx in (3990, 3990 + 6944):                      # crane + meches (ay 850: meches vues de cote, fuite 000053 L(3630,4770))
-    E |= ((xx_ - hx) / 780)**2 + ((yy_ - 5500) / 850)**2 < 1.0
+for hx in (3990, 3990 + 6944):                      # crane + meches (fuite 000053 L(3630,4770)) ; réduit
+    E |= ((xx_ - hx) / 600)**2 + ((yy_ - 5500) / 780)**2 < 1.0   # 780x850 (2026-12-02, mamelon) :
+                                                   # le capot nadir_hd de blend_stitch couvre deja le crane
 for hx in (3190, 3190 + 6944):                      # chaussure/jambe vues de l'autre lentille (fuite 000053 R(10135,6085))
     E |= ((xx_ - hx) / 200)**2 + ((yy_ - 6085) / 150)**2 < 1.0
+_lx = (xx_ % 6944) - 3472                           # capot de l'appareil + reflets sur la berge du
+E |= (np.abs(_lx) < 760) & (yy_ > 6322) & (yy_ < 6832)   # cercle nadir : arc sombre au bas du rendu
+                                                   # (fuites 000053 L(3483..4169) R(9762..10449),
+                                                   # le p90 sigma0 du base les exclut, reflets mobiles)
 E &= base
 
 lums = [[] for _ in boxes]
@@ -50,7 +55,8 @@ for bi, (c0, r0, c1, r1) in enumerate(boxes):
     p90 = cv2.GaussianBlur(np.percentile(L, 90, axis=0).astype(np.float32), (0, 0), 15)  # cv2 refuse float16
     core = cv2.morphologyEx((p90 < 30).astype(np.uint8), cv2.MORPH_OPEN, np.ones((301, 301), np.uint8))
     coreb = cv2.dilate(core, np.ones((121, 121), np.uint8))
-    wide = cv2.dilate(core, np.ones((401, 401), np.uint8)) | \
+    # 401 -> 151 : 401 soudait une voiture sombre voisine au corps -> relief synthétique géant (000053)
+    wide = cv2.dilate(core, np.ones((151, 151), np.uint8)) | \
         cv2.dilate((Eb & bb).astype(np.uint8), np.ones((51, 51), np.uint8))
     del p90, core
     per = []

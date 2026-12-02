@@ -10,7 +10,8 @@ src = sys.argv[1] if len(sys.argv) > 1 else \
 out = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_mai2025.png'
 H, W = cv2.imread(src).shape[:2]
 # (cx, cy, ax, ay) dans le repere de la lentille gauche (centre 3472,3472) ; droit = miroir
-ELL = (3910, 6130, 1250, 1180)
+ELL = (3910, 6130, 1000, 950)   # 1250x1180 -> 1000x950 (2026-12-02 : l'excès en haut/latéral
+                                 # ressortait en pics de faux-sol géants au rendu, reproche "mamelon")
 HEAD = (3900, 5150, 850)          # cercle sur le haut de la tete (trou plus petit qu'une grande
                                   # ellipse, mais qui couvre le crane)
 m = np.zeros((H, W), np.uint8)

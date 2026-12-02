@@ -6,8 +6,14 @@
 4. chaque couture placée à l'endroit où les deux vues diffèrent le moins (scan du recouvrement)
 5. assemblage multibande (pyramide) avec fondu court -> pas de fantôme, pas de marche
 Usage: blend_stitch.py SRC DST [W H] [shift_deg dy_r]"""
-import subprocess, sys, os, re, struct
+import subprocess, sys, os, re, struct, time
 import numpy as np, cv2
+
+_T0 = time.monotonic()
+
+
+def tick(msg):                                         # profil : où passent les ~12 min/vue
+    print(f"  [{time.monotonic() - _T0:6.1f}s] {msg}", flush=True)
 
 src, dst = sys.argv[1], sys.argv[2]
 W, H = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (12672, 6336)
@@ -68,6 +74,7 @@ R = cv2.remap(srcf, mapR[0], mapR[1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_RE
 L[~((mapL[0] >= 0) & (mapL[0] < SW_) & (mapL[1] >= 0) & (mapL[1] < SH_))] = 0
 R[~((mapR[0] >= 0) & (mapR[0] < SW_) & (mapR[1] >= 0) & (mapR[1] < SH_))] = 0
 del srcf, deq, dsL, dsR, lam, th       # ~5 GB de f64 inutiles après le remap (pic 21 GB = OOM 137)
+tick('chargement + remap equirect des 2 lentilles')
 # décalage L->R = yaw des axes lu dans R (plus de constante boîtier devinée) : sert aux positions de
 # couture ; les images sont déjà dans le même repère (pas de roll appliqué).
 shift_deg = float(sys.argv[5]) if len(sys.argv) > 5 else cal['yaw']
@@ -243,6 +250,7 @@ if PITCH:
     mapx += np.float32(dxc)
     mapy += dyc[None, :].astype(np.float32)            # src (x+dx, y+dy) -> dst (x, y)
     R = cv2.remap(R, mapx, mapy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+tick('pose residuelle (tuiles CCMN) + remap pitch')
 
 # --- accord photométrique GLOBAL des deux lentilles (capteurs/lentilles pas de la même couleur) :
 # gain+offset par canal, calés sur les pixels plats (ciel, murs loin) au centre des recouvrements —
@@ -372,6 +380,7 @@ if PHOTO_MATCH:
 
 pad = 300
 Lp = np.concatenate([L, L[:, :pad]], axis=1)       # extension périodique pour les fenêtres qui tournent
+tick('accord photo global + preparation coutures')
 Rp = np.concatenate([R, R[:, :pad]], axis=1)
 # Nuit : le DP papillonne sur le bruit (chemin qui balaie toute la fenêtre de 17°, corrélations de
 # phase montrent dx=dy=0 global) → la « couture » devient une bande en S avec contenu échangé de part
@@ -438,6 +447,7 @@ for c0 in seams_px:
           f"désaccord {dis:.1f} "
           f"(centre {cost[:, int(np.argmin(np.abs(cols - c0)))].mean():.1f})")
     seam_map.append((path, c0, lo, hi, dis))
+tick('scan coutures + DP (coutures choisies)')
 del Lp, Rp, val["Lp"], val["Rp"]       # +2 GB libérés avant la pyramide multibande (OOM vu 137)
 
 # --- accord photométrique local le long des coutures (offset seul, le gain créait des bandes) :
@@ -552,6 +562,7 @@ if os.environ.get('DBG'):
     cv2.imwrite(f"{tmp}/R_pre.jpg", np.clip(R, 0, 255).astype(np.uint8))
 
 # --- assemblage MULTIBANDE (pyramide de Laplacian) + masque power par niveau, dans l'esprit du
+tick('reprises locales le long des coutures')
 # blend QooCam (returnBlendingW) : largeur de rampe B0*2^niveau -> les DETAILS sont coupés serrés
 # (~12 px : plus de « bande doublon » de 300 px quand un objet proche, abri à 1 m, parallaxe 2-4°,
 # traverse la couture) et les basses fréquences (couleur, lumière) fondent sur la rampe large de
@@ -601,6 +612,7 @@ def align_pyr(d, img, i):                            # les niveaux de masque val
     return d
 
 lapL, lapR = laplacians(L.astype(np.float32), G), laplacians(R.astype(np.float32), G)
+tick('pyramide de Laplacian L+R')
 valL, valR = val.pop("L") > 0.5, val.pop("R") > 0.5   # le faux-sol doit savoir quelle lentille est utile ici
 del L, R, val                                # ~3 Go : plus rien ne les lit, le faux-sol les reclame
 res = lapL[0] * masks[G] + lapR[0] * (1 - masks[G])
@@ -608,6 +620,7 @@ for j in range(1, G + 1):                            # remonte en ajoutant les d
     res = cv2.pyrUp(res, dstsize=(lapL[j].shape[1], lapL[j].shape[0])) + \
         lapL[j] * masks[G - j] + lapR[j] * (1 - masks[G - j])
 del lapL, lapR, masks
+tick('assemblage multibande (Laplacian + remontee)')
 # 4:4:4 : en 4:2:0 (défaut libjpeg) la chroma est sous-échantillonnée 2x2, ce qui efface une
 # grande partie de l'accord de teinte au raccord (constaté vue 000006 mai 2025).
 # Dither triangulaire avant quantification 8 bits : sans lui les dégradés du ciel postérisent et
@@ -646,6 +659,13 @@ if nadir_m is not None:
             hdR = cv2.remap(hdR.astype(np.uint8), mapx, mapy, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT) > 0
         need |= (hdL > 96) & mL | (hdR > 96) & mR
         del hdL, hdR
+    # clamp 2026-12-02 : l'ombre portee (fixe en repere lentille -> noyau p90) soudait une voiture
+    # voisine au corps -> mamelon de faux-sol geant a l'oppose de la couture (reproche 000053).
+    # Le trou est borne a la colonne du porteur (pres de la couture, x< W/3 ou x>= 2W/3) + calotte
+    # pres des pieds (rows >= 0.85H) ; l'ombre lointaine et le decor restent en contenu reel.
+    yy_c = np.arange(H)[:, None] >= int(H * 0.85)
+    xx_c = (np.arange(W)[None, :] < W // 3) | (np.arange(W)[None, :] >= W - W // 3)
+    need &= yy_c | xx_c
     if os.environ.get('NDUMP') == '2':                # debug : maps brutes (gourmand, risque OOM)
         np.savez('/tmp/opencode/360-test/nadir_m.npz', mL=mL, mR=mR, valL=valL, valR=valR,
                  dxc=dxc, dyc=dyc)
@@ -711,6 +731,8 @@ if nadir_m is not None:
                          float(os.environ.get('ND_FEATHER', 30)))[..., None]
     out[y0:y1] = (out[y0:y1] * (1.0 - w) + fill * w).astype(np.uint8)
     print(f"nadir : faux-sol {int(nm.sum())} px, lignes {y0}..{y1}")
+tick('masque nadir + faux-sol multi-echelles')
 cv2.imwrite(dst, out, [cv2.IMWRITE_JPEG_QUALITY, 95, cv2.IMWRITE_JPEG_SAMPLING_FACTOR,
                        cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444])
+tick('ecriture JPG')
 print("OK", dst)
