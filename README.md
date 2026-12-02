@@ -18,6 +18,18 @@ n'existe pas sous Linux — tout est fait maison ici :
 - floutage visages/plaques fait **côté serveur** Panoramax (moteur
   [sgblur](https://github.com/cquest/sgblur)) — rien de local.
 
+## Pourquoi pas QooCam Studio ?
+
+Le post-processing officiel (décrit tel quel dans la
+[wiki OSM](https://wiki.openstreetmap.org/wiki/Images_for_Panoramax/The_camera/Kandao_QooCam_3),
+qui appelle des alternatives libres) est **manual, par séquence, sur logiciel privateur
+limité à Windows/macOS** : créer un projet, importer les JPG + .kvar, accepter « merge »,
+régler l'horizon, la correction des franges, le mode de stitch et l'enhancement à tâtons,
+corriger la couleur si besoin, poser un logo au nadir, réorienter chaque vue à la souris
+avec une grille, puis relancer l'export à la main. **Dix étapes fastidieuses par sortie**,
+répétables uniquement par le même humain le même jour. D'où ce pipeline : une commande,
+résultat déterministe, et la wiki invite à y documenter les pipelines FOSS.
+
 ## Dépendances
 
 `python3` + `numpy` + `opencv-python` + `exiftool`, et pour l'upload :
@@ -69,12 +81,37 @@ panoramax_cli upload seq/20250508 --api-url https://panoramax.ign.fr
 Vérifier le rendu publié une fois le traitement fini : le floutage automatique rate
 parfois un visage de profil ou une plaque de biais, un outil de correction est intégré.
 
-## Capturer
+## Prise de vue — Qoocam 3 Ultra
 
-Mode photo interval (96 MP, intervalle mini), anti-flicker 50 Hz, AWB, GPS accroché
-avant de partir. Marcher à allure régulière, caméra tendue à ~1,5–2 m, commencer et
-finir sur le trottoir. Le wiki OSM recommande 5–10 m entre deux vues : à 5 km/h et une
-vue toutes les 2 s, trier 1 photo sur 2 au montage si la séquence est trop dense.
+**Réglages caméra** (valeurs vérifiées : FAQ Kandao, wiki OSM, forums Mapillary/GéoCommuns) :
+
+- mode **Interval**, **96 MP, JPG seul** — pas de DNG en intervalle (183 Mo × 0,5/s =
+  91 Mo/s, sature l'écriture pour un gain minime) ;
+- l'intervalle réglé est une **latence ajoutée après sauvegarde** ; le cadencement réel
+  vaut `max(shutter + 2 s, taille ÷ vitesse SD × 120 %)`. Le 2 s n'est garanti qu'en
+  **exposition manuelle : shutter 1/200–1/500 le jour, ISO auto** (le shutter auto
+  allonge silencieusement l'intervalle) ;
+- **DR Boost OFF** : activé, il bride la photo à 24 MP (ISO 6–100). À 96 MP, compenser
+  par l'**EV** : +0,0 ciel bleu dégagé, +0,3 rues étroites/ombrées, +0,3–0,7 ciel blanc
+  — on crame le ciel, on protège la rue ;
+- AWB, anti-flicker **50 Hz**, timer OFF, GPS accroché avant de partir (accroche vite).
+
+**Espacement des vues** — distance = vitesse × intervalle : marche ~2,5–3 m ✓,
+vélo 20 km/h ~11 m ✓ (viser ≤ ~15 m, la wiki OSM recommande 5–10 m), **voiture
+50 km/h ~28 m ✗** : au-delà le flow du viewer se casse et Panoramax peut scinder la
+séquence. Pour rouler plus vite que le vélo, passer en **vidéo 8K@30** (150 Mbps) et
+extraire les frames dans le pipeline — contrepartie : 19 px/degré contre 35 natifs.
+
+**Endurance** — autonomie ~50 min seulement : **powerbank USB-C** (port d'alim séparé).
+Écriture ~19 Mo/s : le stockage interne (~100 Go) tient ~2 500 vues ≈ 1 h 25 de tournage,
+la SD s'ajoute en écriture simultanée (V60/V90 conseillée, la limite réelle est le
+shutter, pas l'écriture ; un SSD externe n'étend que la capacité).
+
+**Montage** — le boîtier n'a **pas de boussole** : pas de cap dans les EXIF, Panoramax
+recalcule l'orientation depuis la trace GPS. Fixer l'objectif avant vers l'avant du
+déplacement, caméra tendue à ~1,5–2 m, allure régulière, commencer et finir sur le
+trottoir. Un trou > ~15 m dans la trace (feu rouge, pause) scinde la séquence :
+à accepter ou à rattraper sur le segment.
 
 ## Organisation des fichiers
 

@@ -8,3 +8,9 @@ gpx/
 *.kvar
 *.JPG
 *.jpg
+
+# secrets (tokens) : jamais versionnes, seuls les .example le sont
+secrets.env
+.env
+*.env
+!*.env.example
