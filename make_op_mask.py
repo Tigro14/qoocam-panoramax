@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Masque nadir (silhouette du porteur) : ellipse dans chaque lentille.
+Le porteur PORTE l'appareil -> sa silhouette est a la meme place dans le repere des lentilles
+quelle que soit la rue. L'ellipse est reglee visuellement sur une vue de la serie.
+Usage: make_op_mask.py [SRC] [OUT]"""
+import sys, cv2, numpy as np
+
+src = sys.argv[1] if len(sys.argv) > 1 else \
+    'brut/test/20250508_155446_Interval/Interval_20250508_155446_000006.JPG'
+out = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_mai2025.png'
+H, W = cv2.imread(src).shape[:2]
+# (cx, cy, ax, ay) dans le repere de la lentille gauche (centre 3472,3472) ; droit = miroir
+ELL = (3910, 6130, 1250, 1180)
+HEAD = (3900, 5150, 850)          # cercle sur le haut de la tete (trou plus petit qu'une grande
+                                  # ellipse, mais qui couvre le crane)
+m = np.zeros((H, W), np.uint8)
+HW = W // 2                                  # les deux lentilles sont cote a cote, meme orientation
+for e in (ELL, (ELL[0] + HW, *ELL[1:])):
+    cv2.ellipse(m, (e[0], e[1]), (e[2], e[3]), 0, 0, 360, 255, -1)
+for h in (HEAD, (HEAD[0] + HW, *HEAD[1:])):
+    cv2.circle(m, (h[0], h[1]), h[2], 255, -1)
+cv2.imwrite(out, m)
+im = np.clip((cv2.imread(src).astype(np.float32) / 2.4)**1.7, 0, 255).astype(np.uint8)
+cn, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+cv2.drawContours(im, cn, -1, (0, 0, 255), 10)
+cv2.imwrite('/tmp/opencode/360-test/op_mask_ov.jpg',
+            np.hstack((im[:, :W // 2][4200:, 1800:5100], im[:, W // 2:][4200:, 1800:5100])))
+print(out, int((m > 0).sum()) // 2, 'px/lentille')

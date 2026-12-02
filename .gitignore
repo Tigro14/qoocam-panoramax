@@ -1,0 +1,10 @@
+# données camera et binaires : hors repo (Nextcloud/redite), le code seul est versionne
+brut/
+seq/
+gpx/
+*.exe
+*.DNG
+*.DNG-chunking-*
+*.kvar
+*.JPG
+*.jpg
