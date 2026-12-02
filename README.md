@@ -122,8 +122,6 @@ gpx/     # traces téléphone — hors git
 *.opm.png  # masques nadir dynamiques par vue — hors git, régénérables
 ```
 
-Sauvegarde : Nextcloud suffit tant que `brut/` est conservé, tout le reste se régénère.
-
 ## Licence du code
 
 MIT (voir LICENSE). Les panoramas publiés sur Panoramax sont sous licence libre
