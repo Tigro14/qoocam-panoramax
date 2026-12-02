@@ -8,6 +8,10 @@ U ellipse crane (780x760 @ L 3990,5500, couvre les meches) -> borne par le masqu
 shortcut: suppose porteur plus sombre que la moyenne des rues ; si vetements clairs, monter
 le seuil du p90 (ou revenir a op_mask_<serie>.png). La manche/le sac trop excentres peuvent
 rester hors masque (v26 serree, choix utilisateur) -> verifier au rendu.
+NOTE: l'ellipse crane doit rester coherente avec les disques HEAD de blend_stitch.py
+(~L159, 3900/10844, 5150 r850) : c'est la MEME tete, changer l'un sans l'autre = tete a moitie masquee.
+Memoire : 1 decodage par vue ; les iles ne sont gardees qu'en taille bloc (n x ~6 Mo),
+plus de liste refs pleine frame (n x 96 Mo -> OOM au-dela de ~300 vues).
 Usage: make_dyn_mask.py GLOB [BASE_MASK]"""
 import sys, glob, os
 import cv2, numpy as np
@@ -23,29 +27,45 @@ boxes = [(x, y, x + w, y + h) for x, y, w, h, _ in objs[1:] if w * h > 100000]
 print('ilots du masque de base:', boxes)
 
 yy_, xx_ = np.mgrid[0:base.shape[0], 0:base.shape[1]]
-E = np.zeros(base.shape, bool)                      # crane + meches, fixe en repere lentille
-for hx in (3990, 3990 + 6944):
-    E |= ((xx_ - hx) / 780)**2 + ((yy_ - 5500) / 760)**2 < 1.0
+E = np.zeros(base.shape, bool)                      # geometrie fixe en repere lentille (opérateur porte l'appareil)
+for hx in (3990, 3990 + 6944):                      # crane + meches (ay 850: meches vues de cote, fuite 000053 L(3630,4770))
+    E |= ((xx_ - hx) / 780)**2 + ((yy_ - 5500) / 850)**2 < 1.0
+for hx in (3190, 3190 + 6944):                      # chaussure/jambe vues de l'autre lentille (fuite 000053 R(10135,6085))
+    E |= ((xx_ - hx) / 200)**2 + ((yy_ - 6085) / 150)**2 < 1.0
 E &= base
 
-refs = [np.zeros(base.shape, np.uint8) for _ in files]
-for (c0, r0, c1, r1) in boxes:
-    lums = np.stack([np.median(cv2.imread(f)[r0:r1, c0:c1], -1) for f in files])  # 1 decodage/vue
+lums = [[] for _ in boxes]
+for f in files:                                     # 1 decodage par vue (avant : 1 par ilot)
+    im = cv2.imread(f)
+    for bi, (c0, r0, c1, r1) in enumerate(boxes):
+        # float16 exact ici : mediane de 3 uint8 = multiple de 0.5, p90 = statistic d'ordre -> comparaisons <30/<40 identiques
+        lums[bi].append(np.median(im[r0:r1, c0:c1], -1).astype(np.float16))
+    del im
+
+parts = []                                          # par ilot : n masques en taille bloc
+for bi, (c0, r0, c1, r1) in enumerate(boxes):
+    L = np.stack(lums[bi]); lums[bi] = None        # pas del : enumerate se base sur l'index
     bb = base[r0:r1, c0:c1]
     Eb = E[r0:r1, c0:c1]
-    p90 = cv2.GaussianBlur(np.percentile(lums, 90, axis=0), (0, 0), 15)
+    p90 = cv2.GaussianBlur(np.percentile(L, 90, axis=0).astype(np.float32), (0, 0), 15)  # cv2 refuse float16
     core = cv2.morphologyEx((p90 < 30).astype(np.uint8), cv2.MORPH_OPEN, np.ones((301, 301), np.uint8))
     coreb = cv2.dilate(core, np.ones((121, 121), np.uint8))
     wide = cv2.dilate(core, np.ones((401, 401), np.uint8)) | \
         cv2.dilate((Eb & bb).astype(np.uint8), np.ones((51, 51), np.uint8))
+    del p90, core
+    per = []
     for i in range(n):
-        dark = cv2.morphologyEx((lums[i] < 40).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((301, 301), np.uint8))
-        nl, lab = cv2.connectedComponents(dark, 8)
+        dark = cv2.morphologyEx((L[i] < 40).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((301, 301), np.uint8))
+        _, lab = cv2.connectedComponents(dark, 8)
         keep = np.isin(lab, np.unique(lab[((coreb > 0) | Eb) & (dark > 0)])) & (lab > 0)
-        refs[i][r0:r1, c0:c1] = (coreb > 0) | (keep & (wide > 0) & bb) | (Eb & bb)
-    del lums, p90, core, coreb, wide
+        per.append((coreb > 0) | (keep & (wide > 0) & bb) | (Eb & bb))
+    del L, wide
+    parts.append(per)
 
-for f, ref in zip(files, refs):
+for i, f in enumerate(files):
+    ref = np.zeros(base.shape, np.uint8)
+    for (c0, r0, c1, r1), per in zip(boxes, parts):
+        ref[r0:r1, c0:c1] = per[i]
     up = cv2.morphologyEx(ref, cv2.MORPH_CLOSE, np.ones((301, 301), np.uint8))   # trou PLEIN
     inv = (1 - up).astype(np.uint8)
     cv2.floodFill(inv, None, (0, 0), 1)               # ce qui reste a 0 = trous clos dans le corps
