@@ -381,15 +381,17 @@ SEAM_VERTICAL = False
 seam_map = []
 for c0 in seams_px:
     lo, hi = cov_lim(c0)                           # couture bornée aux données réelles des deux lentilles
-    m = 150                                        # fenêtre de coût ±150 px : rester dans le recouvrement
-    lo, hi = lo + m, hi - m
+    m = max(16, int(150 * W / 12672))              # fenêtre de coût ±150 px à 12672, réduite au prorata
+    lo, hi = lo + m, hi - m                        # (QC 6336 : 150 fixes > recouvrement -> cols vide, crash)
+    if hi <= lo:
+        lo = hi = int(round(c0))                   # sortie très petite : couture forcée au centre du recouvrement
     step, sub = 4, 8                                     # colonnes tous les 4 px, DP 1 ligne sur 8
     cols = np.arange(lo, hi + 1, step)
     rows = np.arange(0, H, sub)
-    cost = np.stack([(100 * np.abs(Lp[rows[:, None], c - 150 + pad:c + 150 + pad] -
-                                   Rp[rows[:, None], c - 150 + pad:c + 150 + pad]) /
-                     (Lp[rows[:, None], c - 150 + pad:c + 150 + pad] +
-                      Rp[rows[:, None], c - 150 + pad:c + 150 + pad] + 30.0)   # relatif : sinon la
+    cost = np.stack([(100 * np.abs(Lp[rows[:, None], c - m + pad:c + m + pad] -
+                                   Rp[rows[:, None], c - m + pad:c + m + pad]) /
+                     (Lp[rows[:, None], c - m + pad:c + m + pad] +
+                      Rp[rows[:, None], c - m + pad:c + m + pad] + 30.0)   # relatif : sinon la
                      ).mean(axis=(1, 2, 3))                                     # couture traverse
                      for c in cols], axis=1)                                    # les zones noires
     # interdire la couture dans les fenêtres où une lentille est hors cercle utile (le fondu peindrait
@@ -585,12 +587,18 @@ for i in range(G + 1):
 
 def laplacians(img, n):
     g = [img]
-    for _ in range(n):
-        g.append(cv2.pyrDown(g[-1]))
+    for i in range(n):
+        g.append(align_pyr(cv2.pyrDown(g[-1]), img, i + 1))
     lap = [g[n]]                                     # résidu le plus grossier d'abord
     for i in range(n, 0, -1):
         lap.append(g[i - 1] - cv2.pyrUp(g[i], dstsize=(g[i - 1].shape[1], g[i - 1].shape[0])))
     return lap
+
+def align_pyr(d, img, i):                            # les niveaux de masque valent H>>i (truncated) : pyrDown
+    tgt = (img.shape[1] >> i, img.shape[0] >> i)     # arrondit au-dessus si un niveau intermédiaire est
+    if (d.shape[1], d.shape[0]) != tgt:              # impair (QC 6336x3168 : 50 vs 49 -> broadcast crash)
+        return cv2.resize(d, tgt, interpolation=cv2.INTER_AREA)
+    return d
 
 lapL, lapR = laplacians(L.astype(np.float32), G), laplacians(R.astype(np.float32), G)
 valL, valR = val.pop("L") > 0.5, val.pop("R") > 0.5   # le faux-sol doit savoir quelle lentille est utile ici
@@ -625,6 +633,19 @@ if nadir_m is not None:
     # transformait le masque d'une lentille en trou la ou l'autre lentille a du vrai sol (zones
     # recouvrement) -> protuberances de faux-sol sur du bitume exploitable (constate vue 000006).
     need = (mL | ~valL) & (mR | ~valR)
+    # capot crane (nadir_hd, disques fixes en repere lentille) : pres de la couture, une lentille
+    # voit le crane pendant que l'autre voit du vrai sol -> la regle "les deux masques" echoue et
+    # des cheveux restent visibles (fuite 000053/000034 out x~300..700). Ici une seule lentille
+    # masque+dans-le-capot suffit a ouvrir le trou.
+    if nadir_hd is not None:
+        hdL, hdR = nadir_hd
+        del nadir_hd
+        if dy_r:
+            hdR = np.roll(hdR, dy_r, axis=0)
+        if PITCH:
+            hdR = cv2.remap(hdR.astype(np.uint8), mapx, mapy, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT) > 0
+        need |= (hdL > 96) & mL | (hdR > 96) & mR
+        del hdL, hdR
     if os.environ.get('NDUMP') == '2':                # debug : maps brutes (gourmand, risque OOM)
         np.savez('/tmp/opencode/360-test/nadir_m.npz', mL=mL, mR=mR, valL=valL, valR=valR,
                  dxc=dxc, dyc=dyc)
