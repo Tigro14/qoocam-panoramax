@@ -48,8 +48,15 @@ du déplacement (Panoramax recalcule l'orientation depuis la trace GPS), caméra
 
 ## 2. Traiter une sortie
 
-Depuis ce dossier, dans l'ordre (`IN` = dossier des `Interval_*.JPG` déchargés de la
-caméra, `OUT` = dossier de sortie à créer) :
+Débutant : une seule commande mène tout le processus (contrôle coutures → masques →
+stitch → tri des floues → vérification → upload), avec l'avancement affiché :
+
+```bash
+./run.sh brut/SEQUENCE
+```
+
+Pour dérouler les étapes une par une (`IN` = dossier des `Interval_*.JPG` déchargés
+de la caméra, `OUT` = dossier de sortie à créer) :
 
 ```bash
 ./qc10.sh brut/SEQUENCE                  # contrôle rapide : 10 vues stitchées demi-rés
@@ -87,7 +94,8 @@ vérifier le rendu publié et corriger les ratés avec l'outil intégré du site
 
 | Fichier | Rôle | Quand le lancer |
 |---|---|---|
-| `pipeline.sh` | **la commande à utiliser** : stitch de toute la séquence + réinjection GPS/EXIF | à chaque sortie |
+| `run.sh` | **le menu guidé** : mène toutes les étapes d'une sortie, du contrôle à l'upload | la seule commande qu'un débutant doit connaître |
+| `pipeline.sh` | stitch de toute la séquence + réinjection GPS/EXIF (l'étape 3 du menu) | à chaque sortie |
 | `blend_stitch.py` | assemble les deux fisheyes en un panorama sans coupure (le cœur du projet) | appelé par `pipeline.sh` |
 | `make_dyn_mask.py` | affine par vue le masque de votre silhouette au nadir | à chaque sortie, **avant** `pipeline.sh` |
 | `make_op_mask.py` | fabrique le gabarit de silhouette (nommé d'après la calibration usine) | une fois par boîtier/taille |
