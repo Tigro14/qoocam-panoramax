@@ -63,6 +63,14 @@ Le gabarit est réglé visuellement sur une vue ; ses ellipses (tête, capot) do
 rester cohérentes avec les disques codés dans `blend_stitch.py` — changer l'un sans
 l'autre = tête à moitié masquée.
 
+Autre effet mesuré de la réparation : le **cercle fisheye couvre désormais le demi-cadre
+entier** (centre (3472,3472), r = 3472 exactement — le module est mieux centré qu'avant)
+et le liseré noir qui protège le bord a disparu : il faisait 35–170 px selon l'azimut en
+2025, presque rien en 2026. Le fit du masque de validité (scan du bord noir depuis le
+centre) ne trouve donc plus de mesures — il doit alors retomber sur le cercle nominal
+(garde `len(pts) < 10` dans `blend_stitch.py` : sans lui, la vue plonge dans un
+IndexError, et c'est ce qui a cassé 6 vues du QC 2026).
+
 ## Outillage de développement
 
 ```bash
