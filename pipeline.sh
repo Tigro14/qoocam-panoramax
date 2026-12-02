@@ -5,9 +5,12 @@ set -euo pipefail
 IN="$1"; OUT="$2"; W="${3:-12672}"; H="${4:-6336}"   # 12672x6336 = fidélité native (~35 px/degré)
 cd "$(dirname "$0")"
 mkdir -p "$OUT"
-for src in "$IN"/Interval_*.JPG; do
+shopt -s nullglob                                  # dossier mal orthographie -> message clair, pas de crash regex
+srcs=("$IN"/Interval_*.JPG)
+[ ${#srcs[@]} -gt 0 ] || { echo "AUCUN Interval_*.JPG dans $IN" >&2; exit 1; }
+for src in "${srcs[@]}"; do
   out="$OUT/$(basename "$src" .JPG)_eq.jpg"
-  python3 blend_stitch.py "$src" "$out" "$W" "$H"
+  python3 blend_stitch.py "$src" "$out" "$W" "$H" || { echo "AVERTISSEMENT: stitch rate, saute $src" >&2; continue; }
   # le stitch jette les EXIF : on réinjecte GPS + horodatage + Make/Model de l'original
   exiftool -quiet -overwrite_original -TagsFromFile "$src" \
     '-EXIF:DateTimeOriginal' '-EXIF:SubSecTimeOriginal' '-EXIF:Make' '-EXIF:Model' '-GPS:all' "$out" || echo "AVERTISSEMENT: pas de GPS/EXIF réinjecté dans $out" >&2

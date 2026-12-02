@@ -2,12 +2,17 @@
 # QC : 10 JPG espacés dans la séquence de test -> stitch demi-résolution + planches de contrôle.
 set -uo pipefail
 cd "/home/tigro/Nextcloud/Projets/360"
-D=brut/test/20261129_163430_Interval
+D="${1:-brut/test/20261129_165755_Interval}"
 Q=/tmp/opencode/360-test/qc10
 mkdir -p "$Q"
-for n in 000001 000006 000012 000018 000024 000030 000036 000042 000048 000054; do
-  echo "=== $n ==="
-  python3 blend_stitch.py "$D/Interval_20261129_163430_$n.JPG" "$Q/f$n.jpg" 6336 3168
+rm -f "$Q"/f*.jpg
+shopt -s nullglob
+ALL=("$D"/Interval_*.JPG)
+[ ${#ALL[@]} -gt 0 ] || { echo "AUCUN Interval_*.JPG dans $D" >&2; exit 1; }
+step=$(( ${#ALL[@]} / 10 + 1 ))                     # ~10 vues espacees dans la serie
+for ((i = 0; i < ${#ALL[@]}; i += step)); do
+  echo "=== ${ALL[i]} ==="
+  python3 blend_stitch.py "${ALL[i]}" "$Q/f$i.jpg" 6336 3168
 done
 python3 - "$Q" <<'EOF'
 import sys, numpy as np, cv2, glob

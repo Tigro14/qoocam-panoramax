@@ -21,7 +21,10 @@ W, H = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (12672, 63
 def rig_calib(src):
     uc = subprocess.run(['exiftool', '-UserComment', '-s3', src],
                         capture_output=True, text=True).stdout
-    b = bytes.fromhex(re.search(r'LENS=([0-9a-fA-F]+)', uc).group(1))
+    m = re.search(r'LENS=([0-9a-fA-F]+)', uc)
+    if not m:                                       # JPG sans calibration (re-sauvegarde, editeur)
+        return None
+    b = bytes.fromhex(m.group(1))
     for o in range(len(b) - 92):                    # ancrage : largeur, puis hauteur de la source
         if (struct.unpack('<I', b[o:o + 4])[0] == 13888 and
                 struct.unpack('<I', b[o + 4:o + 8])[0] == 6944):
@@ -139,11 +142,12 @@ for tag, xoff in (("L", 0), ("R", half)):
 # des lentilles quelle que soit la rue. Obtenu hors-ligne par écart-type quasi nul à travers les vues
 # d'une série (op_mask_<serie>.png, pleine frame source ; défaut = pas de masque). Warpé ici : mapL/mapR
 # sont libérés juste en dessous.
-NADIR_MASK = 'op_mask_mai2025.png'
+NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_mai2025.png')
 nadir_m = None
 nadir_hd = None
 _dyn = os.path.splitext(src)[0] + '.opm.png'          # masque dynamique par vue (make_dyn_mask.py)
 _f = _dyn if os.path.exists(_dyn) else (NADIR_MASK if os.path.exists(NADIR_MASK) else None)
+print(f"masque nadir: {_f or 'AUCUN (silhouette du porteur conservee)'}")
 if _f:
     om = cv2.imread(_f, cv2.IMREAD_GRAYSCALE).astype(np.float32)
     nadir_m = [cv2.remap(om, mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT)
@@ -151,7 +155,8 @@ if _f:
     # capot de crane (disques HEAD de make_op_mask.py) : la tete est fixe par rapport aux lentilles,
     # mais le masque dynamique la manque quand une lentille la voit de cote eclairee (p90 45..65) ->
     # tete visible au nadir (vue 000006 mai 2025). Dans ce capot, une seule lentille qui voit sombre
-    # suffit a ouvrir le trou.
+    # suffit a ouvrir le trou. NOTE: ces disques (3900/10844, 5150, r850) decrient la MEME tete que
+    # l'ellipse E de make_dyn_mask.py (3990/10934, 5500, 780x760) : changer l'un sans l'autre = tete a moitie masquee.
     yy2, xx2 = np.mgrid[0:om.shape[0], 0:om.shape[1]]
     hd = (((xx2 - 3900)**2 + (yy2 - 5150)**2 < 850**2) |
           ((xx2 - 10844)**2 + (yy2 - 5150)**2 < 850**2)).astype(np.float32) * 255
@@ -167,8 +172,9 @@ del mapL, mapR, src_im                 # plus rien ne lit la source après les m
 # modèle fisheye et le yaw nominal; il reste le montage mécanique: ici dy ≈ +60 px à la couture 3168
 # et −80 px à la couture 9504 (signes opposés => roll résiduel ~0,9°, nul sur les axes des lentilles),
 # et dx ≈ +30 px partout (yaw résiduel). Modèle dy(az) = A + B·sin(2π(u−shift)/W). Depuis le rendu
-# calibré les tuiles corrèlent à 0.9-0.99, le fit est fiable (de jour ; la nuit les guirlandes
-# périodiques mentent -> PITCH_FIT=False).
+# calibré les tuiles corrèlent à 0.9-0.99, le fit est fiable DE JOUR. Nuit : passer PITCH_FIT=False
+# (guirlandes quasi périodiques = faux pics de corrélation fenêtre ±140 px, le fit sort n'importe
+# quoi) — les constantes boîtier dy = −8 + 56·sin(lat) px restent le repli manuel.
 PITCH = True
 PITCH_FIT = True
 if PITCH and PITCH_FIT:
@@ -193,18 +199,6 @@ if PITCH and PITCH_FIT:
         cc = (cv2.matchTemplate(w, t, cv2.TM_CCORR) - mt * s1) / (den + 1e-6)
         # reproduction de l'ancienne recherche (grille pas 12 puis raffinement local) : l'argmax global
         # exact décale le yaw de quelques px sur le contenu périodique (façades) -> jour07 validé avec la grille.
-        gy, gx = np.unravel_index(np.argmax(cc[::12, ::12]), cc[::12, ::12].shape)
-        gr, gc = 12 * gy, 12 * gx
-        r0, c0 = max(gr - 12, 0), max(gc - 12, 0)
-        sub = cc[r0:gr + 13, c0:gc + 13]
-        iy, ix = np.unravel_index(np.argmax(sub), sub.shape)
-        mx = float(cc[r0 + iy, c0 + ix])
-        if mx <= 0.7:
-            return None
-        return float(xc), float(r0 + iy - 140), float(c0 + ix - 180), mx
-        # reproduction exacte de l'ancienne recherche (grille pas 12 puis raffinement local) : l'argmax
-        # global exact décale le yaw de quelques px sur le contenu périodique (façades) -> jour07 validé
-        # avec la grille, on garde ses décisions.
         gy, gx = np.unravel_index(np.argmax(cc[::12, ::12]), cc[::12, ::12].shape)
         gr, gc = 12 * gy, 12 * gx
         r0, c0 = max(gr - 12, 0), max(gc - 12, 0)
@@ -611,8 +605,9 @@ del lapL, lapR, masks
 # Dither triangulaire avant quantification 8 bits : sans lui les dégradés du ciel postérisent et
 # les faibles gains de l'accord se quantifient par paliers de 1 niveau.
 rng = np.random.default_rng(0)
-for ch in range(3):                                 # par canal : un plein format float64 d'un coup = 2 Go
-    res[..., ch] += (rng.random(res.shape[:2]) - 0.5) + (rng.random(res.shape[:2]) - 0.5)
+for ch in range(3):                                 # par canal, float32 : float64 = 6 x 650 Mo de temporaires pres du plafond OOM
+    res[..., ch] += (rng.random(res.shape[:2], dtype=np.float32) - 0.5) + \
+                    (rng.random(res.shape[:2], dtype=np.float32) - 0.5)
 out = np.clip(res, 0, 255).astype(np.uint8)
 del res                                         # 2 Go de float64 : le faux-sol multi-echelles en a besoin
 

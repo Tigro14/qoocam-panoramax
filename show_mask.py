@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """Overlay du masque nadir effectif (apres warp equirect) sur une sortie, pour validation.
-Usage: show_mask.py SRC_JPG OPM_PNG SORTIE_JPG OUT_PNG"""
-import sys, glob
+Usage: show_mask.py SRC_JPG OPM_PNG SORTIE_JPG OUT_PNG
+Les maps viennent du dump de blend_stitch : relancer avec NDUMP=2 si le npz est absent."""
+import sys, os
 import cv2, numpy as np
 
 src_f, opm_f, out_f, dst = sys.argv[1:5]
-m = np.load('/tmp/opencode/360-test/maps.npz')
+mp = '/tmp/opencode/360-test/maps.npz'
+if not os.path.exists(mp):
+    sys.exit("pas de %s : relancer blend_stitch avec NDUMP=2 (dump des maps)" % mp)
+m = np.load(mp)
 Lu, Lv, Ru, Rv = (m[k].astype(np.float32) for k in ('Lu', 'Lv', 'Ru', 'Rv'))
 op = cv2.imread(opm_f, 0) > 96
-H = out_f and cv2.imread(out_f, 0).shape
 mask = np.zeros((6944, 13888), np.uint8)
 ys, xs = np.where(op)
 mask[ys, xs] = 1
