@@ -2,7 +2,8 @@
 """Masque nadir par vue : affine la silhouette de l'operateur sous l'appareil, a lancer
 sur toute une sequence AVANT pipeline.sh ; ecrit un .opm.png cote de chaque JPG source,
 que blend_stitch.py releve automatiquement. Il faut >= 7 vues (stat p90 sur la serie).
-Usage: make_dyn_mask.py 'brut/SEQ/Interval_*.JPG' [op_mask_mai2025.png]
+Usage: make_dyn_mask.py 'brut/SEQ/Interval_*.JPG' [masque de base — par defaut celui de
+l'empreinte de la serie, op_mask_<sha>.png]
 Details internes (v26, accepte 2026-12-02 sur 000053/000138) :
 Noyau = p90 temporel < 30 (vetements/rig, jamais eclairer) OUVERT a 301 : l'ouverture
 tue le pont qui soude l'ombre portee de l'operateur (fixe lui aussi dans le repere lentille)
@@ -19,11 +20,15 @@ plus de liste refs pleine frame (n x 96 Mo -> OOM au-dela de ~300 vues).
 Usage: make_dyn_mask.py GLOB [BASE_MASK]"""
 import sys, glob, os
 import cv2, numpy as np
+from calib_fp import rig_calib, sha_of
 
 files = sorted(glob.glob(sys.argv[1]))
-base_f = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_mai2025.png'
 n = len(files)
 assert n >= 7, 'il faut assez de vues pour un p90 stable'
+_c = rig_calib(files[0])
+assert _c, "calibration LENS= absente sur %s" % files[0]
+base_f = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_%s.png' % sha_of(_c)
+print('masque de base:', base_f)
 base = cv2.imread(base_f, 0) > 96
 
 _, _, objs, _ = cv2.connectedComponentsWithStats(base.astype(np.uint8), 8)

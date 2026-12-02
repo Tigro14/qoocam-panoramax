@@ -9,6 +9,7 @@ rm -f "$Q"/f*.jpg
 shopt -s nullglob
 ALL=("$D"/Interval_*.JPG)
 [ ${#ALL[@]} -gt 0 ] || { echo "AUCUN Interval_*.JPG dans $D" >&2; exit 1; }
+python3 calib_check.py "$D/Interval_*.JPG"
 step=$(( ${#ALL[@]} / 10 + 1 ))                     # ~10 vues espacees dans la serie
 for ((i = 0; i < ${#ALL[@]}; i += step)); do
   echo "=== ${ALL[i]} ==="

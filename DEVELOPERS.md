@@ -33,14 +33,35 @@ résultat déterministe, et la wiki invite à y documenter les pipelines FOSS.
 
 ## Calibration et constantes
 
-Le stitch est paramétrique : les géométries de masque et de couture suivent les
-constantes de calibration de la série (le yaw des axes des lentilles vient des EXIF de
-chaque série, mesuré 179,90° en 2025 et 179,97° en 2026 — le boîtier a été réparé entre
-les deux). **Revalider ces constantes sur chaque nouvelle série** avant de conclure.
+Trois choses connaissent la géométrie optique ; une seule ne suit pas une réparation :
 
-Le masque de base (`op_mask_mai2025.png`) est réglé visuellement sur une vue ; ses
-ellipses (tête, capot) doivent rester cohérentes avec les disques codés dans
-`blend_stitch.py` — changer l'un sans l'autre = tête à moitié masquée.
+1. **la calibration usine dans les EXIF** — blob `LENS=` (modèle fisheye équisistant
+   f, cx, cy, k1..k4 + pose relative des capteurs R), lu **par image** par
+   `rig_calib` de `blend_stitch.py` ; son ancrage d'octets (13888×6944) est la logique
+   la plus fragile du dépôt — `test_calib.py` l'éprouve sur les vraies images. Le yaw
+   inter-axes = `acos(R[2,2])` : mesuré **179,90° en mai 2025, 179,97° en 2026** — le
+   boîtier a été réparé entre les deux. Rendu, coutures et pose suivent automatiquement ;
+2. **la pose résiduelle par vue** (roulage/lacet de l'appareil dans la scène) — mesurée
+   à l'exécution par tuiles CCMN, suit automatiquement ;
+3. **les masques nadir** — le gabarit de base et les ellipses tête/capot codées dans
+   `make_dyn_mask.py` et `blend_stitch.py` vivent dans le repère des lentilles : ils
+   encodent l'**état courant** du boîtier. Ce sont les seuls à retuner après une réparation.
+
+La méthode de revalidation est intégrée au pipeline par **empreinte de calibration** :
+le hash des flottants du blob `LENS=` (16 hex, fonction `sha_of` de `calib_fp.py`)
+identifie un état optique. Les gabarits nadir sont **nommés par empreinte**
+(`op_mask_<sha>.png`) et tout le monde se sélectionne tout seul : `make_op_mask.py`
+produit le fichier au bon nom, `make_dyn_mask.py` et `blend_stitch.py` retrouvent le
+gabarit de la série, `calib_check.py` (appelé par `pipeline.sh` et `qc10.sh`) avertit
+si une série n'a pas de masque pour son empreinte — c'est précisément le signal
+« boîtier réparé » — ou si l'empreinte dérive en cours de série. Concrètement : module
+2026 = `520b3e9c…`, module 2025 pré-réparation = `b9cff65a…`, sans masque conservé (le
+retuner si on re-traite ces sorties). Après une réparation : `qc10.sh` → retuner le
+gabarit (`make_op_mask.py`, nom dérivé automatiquement) → relancer, rien d'autre.
+
+Le gabarit est réglé visuellement sur une vue ; ses ellipses (tête, capot) doivent
+rester cohérentes avec les disques codés dans `blend_stitch.py` — changer l'un sans
+l'autre = tête à moitié masquée.
 
 ## Outillage de développement
 

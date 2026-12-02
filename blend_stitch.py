@@ -8,6 +8,7 @@
 Usage: blend_stitch.py SRC DST [W H] [shift_deg dy_r]"""
 import subprocess, sys, os, re, struct, time
 import numpy as np, cv2
+from calib_fp import sha_of
 
 _T0 = time.monotonic()
 
@@ -148,8 +149,11 @@ for tag, xoff in (("L", 0), ("R", half)):
 # --- masque nadir : corps + perche du porteur. Il PORTE l'appareil -> silhouette fixe dans le repère
 # des lentilles quelle que soit la rue. Obtenu hors-ligne par écart-type quasi nul à travers les vues
 # d'une série (op_mask_<serie>.png, pleine frame source ; défaut = pas de masque). Warpé ici : mapL/mapR
-# sont libérés juste en dessous.
-NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_mai2025.png')
+# sont libérés juste en dessous. Le masque de base est choisi par EMPREINTE de la calibration usine
+# (hash du blob LENS=, voir calib_fp.py) : reparation = autre empreinte = autre masque, sans y toucher.
+NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_%s.png' % sha_of(cal))
+if not os.path.exists(NADIR_MASK):                      # series d'avant le renommage par empreinte
+    NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_mai2025.png')
 nadir_m = None
 nadir_hd = None
 _dyn = os.path.splitext(src)[0] + '.opm.png'          # masque dynamique par vue (make_dyn_mask.py)

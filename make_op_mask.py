@@ -3,12 +3,13 @@
 Une fois par boiiier/taille ; make_dyn_mask.py l'affine ensuite vue par vue.
 Le porteur PORTE l'appareil -> sa silhouette est a la meme place dans le repere des lentilles
 quelle que soit la rue. L'ellipse est reglee visuellement sur une vue de la serie.
-Usage: make_op_mask.py [SRC] [OUT]"""
+Usage: make_op_mask.py [SRC] [OUT — par defaut op_mask_<empreinte calibration de SRC>.png]"""
 import sys, cv2, numpy as np
+from calib_fp import rig_calib, sha_of
 
 src = sys.argv[1] if len(sys.argv) > 1 else \
     'brut/test/20250508_155446_Interval/Interval_20250508_155446_000006.JPG'
-out = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_mai2025.png'
+out = sys.argv[2] if len(sys.argv) > 2 else 'op_mask_%s.png' % sha_of(rig_calib(src))
 H, W = cv2.imread(src).shape[:2]
 # (cx, cy, ax, ay) dans le repere de la lentille gauche (centre 3472,3472) ; droit = miroir
 ELL = (3910, 6130, 1000, 950)   # 1250x1180 -> 1000x950 (2026-12-02 : l'excès en haut/latéral

@@ -8,6 +8,8 @@ mkdir -p "$OUT"
 shopt -s nullglob                                  # dossier mal orthographie -> message clair, pas de crash regex
 srcs=("$IN"/Interval_*.JPG)
 [ ${#srcs[@]} -gt 0 ] || { echo "AUCUN Interval_*.JPG dans $IN" >&2; exit 1; }
+python3 calib_check.py "$IN/Interval_*.JPG" \
+  || echo "AVERTISSEMENT: serie sans masque nadir regle pour sa calibration (boitier repare ?) — voir DEVELOPERS.md" >&2
 for src in "${srcs[@]}"; do
   out="$OUT/$(basename "$src" .JPG)_eq.jpg"
   python3 blend_stitch.py "$src" "$out" "$W" "$H" || { echo "AVERTISSEMENT: stitch rate, saute $src" >&2; continue; }

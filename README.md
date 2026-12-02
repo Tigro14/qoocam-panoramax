@@ -63,8 +63,9 @@ python3 sharp.py seq/SORTIE              # liste les vues floues (mouvement de m
                                          # les supprimer avant d'uploader
 ```
 
-Le nadir : `make_dyn_mask.py` affine le gabarit de silhouette `op_mask_mai2025.png`
-(à ne régénérer que si vous changez de boîtier ou de taille : `make_op_mask.py`).
+Le nadir : `make_dyn_mask.py` affine le gabarit de silhouette — le bon gabarit est
+trouvé tout seul selon la calibration usine de la série, et `pipeline.sh` avertit si
+une série sort d'un boîtier réparé (plus de détails dans [DEVELOPERS.md](DEVELOPERS.md)).
 Sans masque, vous apparaissez debout au pied de chaque panorama.
 
 ## 3. Uploader sur Panoramax
@@ -89,12 +90,13 @@ vérifier le rendu publié et corriger les ratés avec l'outil intégré du site
 | `pipeline.sh` | **la commande à utiliser** : stitch de toute la séquence + réinjection GPS/EXIF | à chaque sortie |
 | `blend_stitch.py` | assemble les deux fisheyes en un panorama sans coupure (le cœur du projet) | appelé par `pipeline.sh` |
 | `make_dyn_mask.py` | affine par vue le masque de votre silhouette au nadir | à chaque sortie, **avant** `pipeline.sh` |
-| `make_op_mask.py` | fabrique le gabarit de silhouette (`op_mask_mai2025.png`) | une fois par boîtier/taille |
+| `make_op_mask.py` | fabrique le gabarit de silhouette (nommé d'après la calibration usine) | une fois par boîtier/taille |
+| `calib_check.py` | détecte un boîtier réparé : aucune silhouette réglée pour la calibration de la série | appelé tout seul par `pipeline.sh`/`qc10.sh` |
 | `sharp.py` | score de netteté, signale les vues floues | après le stitch |
 | `qc10.sh` | pré-contrôle des coutures sur 10 vues demi-résolution | avant un run complet, par série |
 | `show_mask.py` | affiche le trou nadir effectivement comblé (debug) | doute sur le rendu |
 | `test_calib.py` | auto-test du parseur de calibration EXIF | en developing le stitch |
-| `op_mask_mai2025.png` | gabarit de silhouette de la caméra actuelle | (donnée, ne pas toucher) |
+| `op_mask_520b3e9c8525d4ed.png` | gabarit de silhouette de la caméra actuelle — le nom **est** l'empreinte de sa calibration usine | (donnée, ne pas toucher) |
 
 ## Organisation des données
 
