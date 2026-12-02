@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # QC : 10 JPG espacés dans la séquence de test -> stitch demi-résolution + planches de contrôle.
 set -uo pipefail
-cd "/home/tigro/Nextcloud/Projets/360"
+cd "$(dirname "$0")"
 D="${1:-brut/test/20261129_165755_Interval}"
 Q=/tmp/opencode/360-test/qc10
 mkdir -p "$Q"
