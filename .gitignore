@@ -15,5 +15,5 @@ secrets.env
 *.env
 !*.env.example
 
-# journal de reverse-engineering (proprietaire QooCam) : local seulement
+# journal dev detaille : local seulement
 QOOCAM_ALGO.md

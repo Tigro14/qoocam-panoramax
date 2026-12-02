@@ -126,8 +126,8 @@ Sauvegarde : Nextcloud suffit tant que `brut/` est conservé, tout le reste se r
 
 ## Documentation algorithmique
 
-Le journal détaillé (reverse-engineering de QooCam Studio et mécanique interne de
-`blend_stitch.py`) reste en local dans `QOOCAM_ALGO.md` — volontairement **non publié**.
+Le journal de dev détaillé (géométrie, coutures, nadir — la mécanique interne de
+`blend_stitch.py`) reste en local, volontairement **non publié**.
 
 ## Licence du code
 
