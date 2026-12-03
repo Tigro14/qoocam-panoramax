@@ -19,3 +19,7 @@ secrets.env
 QOOCAM_ALGO.md
 __pycache__/
 .venv/
+
+# marqueurs d’étapes run.sh (normalement sous seq/, gitignoré ; garde si OUT atypique)
+.done_*
+.uploaded_*
