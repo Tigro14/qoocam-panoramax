@@ -96,6 +96,10 @@ GPS) et pas de précision GPS (le serveur l'estime depuis le DOP). Choisissez la
 à l'upload (CC-BY ou CC-BY-SA) ; le floutage visages/plaques est fait côté serveur —
 vérifier le rendu publié et corriger les ratés avec l'outil intégré du site.
 
+Le CLI se souvient du lot envoyé dans `seq/SORTIE/_panoramax.txt` pour reprendre un
+upload interrompu. Si le serveur a purgé ce lot entre temps, l'upload échoue avec
+« Upload Set … not found » : supprimer ce fichier et relancer.
+
 ## À quoi sert chaque fichier
 
 | Fichier | Rôle | Quand le lancer |

@@ -64,7 +64,9 @@ while :; do
             [ "$inst" = 1 ] && inst=panoramax.ign.fr
             if panoramax_cli upload --api-url "https://${inst#https://}" --wait "$OUT";
               then mark 6; touch "$OUT/.uploaded_${inst#https://}"
-              else echo "upload en echec (login : panoramax_cli login --api-url https://$inst)"
+              else echo "upload en echec. Login : panoramax_cli login --api-url https://$inst."
+                   echo "Si l'erreur dit 'Upload Set ... not found' : le lot repris est mort cote"
+                   echo "serveur, supprimer $OUT/_panoramax.txt puis relancer (le CLI reprend ce lot)."
             fi; pause
        fi ;;
     *) break ;;

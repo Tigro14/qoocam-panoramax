@@ -23,3 +23,4 @@ __pycache__/
 # marqueurs d’étapes run.sh (normalement sous seq/, gitignoré ; garde si OUT atypique)
 .done_*
 .uploaded_*
+_panoramax.txt
