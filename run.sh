@@ -62,7 +62,8 @@ while :; do
        else inst=$(ask "instance : 1=panoramax.ign.fr  2=panoramax.openstreetmap.fr  ou URL" 1)
             [ "$inst" = 2 ] && inst=panoramax.openstreetmap.fr
             [ "$inst" = 1 ] && inst=panoramax.ign.fr
-            if panoramax_cli upload --api-url "https://${inst#https://}" --wait "$OUT";
+            if panoramax_cli upload --api-url "https://${inst#https://}" --wait \
+                 --title "$(basename "$OUT")" "$OUT";
               then mark 6; touch "$OUT/.uploaded_${inst#https://}"
               else echo "upload en echec. Login : panoramax_cli login --api-url https://$inst."
                    echo "Si l'erreur dit 'Upload Set ... not found' : le lot repris est mort cote"

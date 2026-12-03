@@ -87,7 +87,9 @@ Sans masque, vous apparaissez debout au pied de chaque panorama.
 panoramax_cli check-sequences seq/SORTIE   # local, rien n'est envoyé : simule le
                                            # découpage serveur, vérifie GPS/date dans les EXIF
 panoramax_cli login --api-url https://panoramax.ign.fr   # ouvre le navigateur une fois
-panoramax_cli upload --api-url https://panoramax.ign.fr --wait seq/SORTIE
+panoramax_cli upload --api-url https://panoramax.ign.fr --wait \
+    --title NOM_DE_SEQUENCE seq/SORTIE       # --title : nom public de la séquence
+                                             # (sinon c'est le chemin du dossier)
 ```
 
 Doit sortir « All pictures have valid EXIF metadata ». Deux avertissements sont normaux
