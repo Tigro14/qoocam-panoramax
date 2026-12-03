@@ -74,6 +74,9 @@ python3 make_dyn_mask.py 'brut/SEQUENCE/Interval_*.JPG'
                                          # (~83 s/vue : 250 vues ≈ 35 min)
 python3 sharp.py seq/SORTIE              # liste les vues floues (mouvement de marche),
                                          # les supprimer avant d'uploader
+python3 dedup.py --apply 'brut/SEQUENCE/Interval_*.JPG'
+                                          # doublons GPS (arrets, feux) : une vue a moins
+                                          # de 3 m de la precedente est renommee .rej.JPG
 ```
 
 Le nadir : `make_dyn_mask.py` affine le gabarit de silhouette — le bon gabarit est
@@ -113,6 +116,7 @@ upload interrompu. Si le serveur a purgé ce lot entre temps, l'upload échoue a
 | `make_op_mask.py` | fabrique le gabarit de silhouette (nommé d'après la calibration usine) | une fois par boîtier/taille |
 | `calib_check.py` | détecte un boîtier réparé : aucune silhouette réglée pour la calibration de la série | appelé tout seul par `pipeline.sh`/`qc10.sh` |
 | `sharp.py` | score de netteté, signale les vues floues | après le stitch |
+| `dedup.py` | doublons GPS : vue à moins de 3 m de la précédente → `.rej.JPG` | après le stitch, avant upload |
 | `qc10.sh` | pré-contrôle des coutures sur 10 vues demi-résolution | avant un run complet, par série |
 | `show_mask.py` | affiche le trou nadir effectivement comblé (debug) | doute sur le rendu |
 | `test_calib.py` | auto-test du parseur de calibration EXIF | en developing le stitch |

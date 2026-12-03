@@ -38,7 +38,7 @@ while :; do
   echo "  ${marque[0]} 1) controle rapide des coutures  (10 vues demi-resolution, ~5 min)"
   echo "  ${marque[1]} 2) preparer les masques nadir    (votre silhouette, AVANT le stitch)"
   echo "  ${marque[2]} 3) traiter toute la sequence     (stitch + GPS, ~1,5 min par vue)"
-  echo "  ${marque[3]} 4) trier les vues floues         (score de nettete, exclusion sur validation)"
+  echo "  ${marque[3]} 4) trier les vues            (flou + doublons GPS < 3 m, exclusion sur validation)"
   echo "  ${marque[4]} 5) verifier avant upload         (local, rien n'est envoye)"
   echo "  ${marque[5]} 6) uploader sur Panoramax        (choix de l'instance ; login navigateur 1re fois)"
   echo "  q) quitter   ->   entree = etape $next"
@@ -54,6 +54,11 @@ while :; do
            mv "$f" "${f%.JPG}.rej.JPG"; echo "rejetee : $(basename "$f")"
          done
        fi
+       if ask "dedoublonner les arrets ? (vues a moins de 3 m de la precedente, .rej.JPG)" o | grep -q o; then
+         python3 dedup.py --apply "$IN/Interval_*.JPG"
+       fi
+       # une vue rejetee dont le panorama existe deja (stitch fait avant le tri) : a supprimer, sinon l'upload l'envoie
+       for f in "$IN"/Interval_*.rej.JPG; do rm -f "$OUT/$(basename "${f%.rej.JPG}")_eq.jpg"; done
        mark 4; pause ;;
     5) if [ ${#panos[@]} -gt 0 ]; then
          if panoramax_cli check-sequences "$OUT"; then mark 5; else echo "check en echec"; fi; pause

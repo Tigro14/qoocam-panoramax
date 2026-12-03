@@ -22,7 +22,7 @@ import sys, glob, os
 import cv2, numpy as np
 from calib_fp import rig_calib, sha_of
 
-files = sorted(glob.glob(sys.argv[1]))
+files = [f for f in sorted(glob.glob(sys.argv[1])) if not f.endswith('.rej.JPG')]   # vues rejetees au tri (etape 4) hors stats et hors masque
 n = len(files)
 assert n >= 7, 'il faut assez de vues pour un p90 stable'
 _c = rig_calib(files[0])

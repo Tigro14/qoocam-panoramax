@@ -13,6 +13,7 @@ mkdir -p "$OUT"
 python3 calib_check.py "$IN/Interval_*.JPG" \
   || echo "AVERTISSEMENT: serie sans masque nadir regle pour sa calibration (boitier repare ?) — voir DEVELOPERS.md" >&2
 for src in "${srcs[@]}"; do
+  case "$src" in *.rej.JPG) continue;; esac      # tri du run.sh etape 4 :Interval_*.JPG matche aussi .rej.JPG
   out="$OUT/$(basename "$src" .JPG)_eq.jpg"
   python3 blend_stitch.py "$src" "$out" "$W" "$H" || { echo "AVERTISSEMENT: stitch rate, saute $src" >&2; continue; }
   # le stitch jette les EXIF : on réinjecte GPS + horodatage + Make/Model de l'original
