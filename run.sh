@@ -16,15 +16,15 @@ pause() { read -rp $'\n> entree pour continuer ' _; }
 
 while :; do
   shopt -s nullglob
-  opms=("$IN"/*.opm.png); panos=("$OUT"/*_eq.jpg)
+  opms=("$IN"/*.opm.png); panos=("$OUT"/*_eq.jpg); rejets=("$IN"/*.rej.JPG)
   echo "===================================================================="
   echo " sortie : $IN  ->  $OUT"
-  echo " ${#srcs[@]} vues sources | masques nadir ${#opms[@]}/${#srcs[@]} | panoramas ${#panos[@]}"
+  echo " ${#srcs[@]} vues sources | masques nadir ${#opms[@]}/${#srcs[@]} | panoramas ${#panos[@]} | rejetees ${#rejets[@]}"
   echo "--------------------------------------------------------------------"
   echo "  1) controle rapide des coutures    (10 vues demi-resolution, ~5 min)"
   echo "  2) preparer les masques nadir      (votre silhouette, AVANT le stitch)"
   echo "  3) traiter toute la sequence       (stitch + GPS, ~1,5 min par vue)"
-  echo "  4) reperer les vues floues         (a supprimer a la main)"
+  echo "  4) trier les vues floues           (score de nettete, exclusion sur validation)"
   echo "  5) verifier avant upload           (local, rien n'est envoye)"
   echo "  6) uploader sur Panoramax          (login via navigateur la 1re fois)"
   echo "  q) quitter"
@@ -33,8 +33,12 @@ while :; do
     2) if [ ${#srcs[@]} -lt 7 ]; then echo "pas assez de vues (<7) pour les masques"
        else python3 make_dyn_mask.py "$IN/Interval_*.JPG"; pause; fi ;;
     3) ./pipeline.sh "$IN" "$OUT"; pause ;;
-    4) if [ ${#panos[@]} -gt 0 ]; then python3 sharp.py "$OUT"; pause
-       else echo "aucun panorama - etape 3 d'abord"; fi ;;
+    4) python3 sharp.py "$IN/Interval_*.JPG"
+       if ask "exclure les vues A ECARTER ? (fichiers renommes .rej.JPG, annulable)" o | grep -q o; then
+         python3 sharp.py "$IN/Interval_*.JPG" | awk '/A ECARTER/{print $NF}' | while read -r f; do
+           mv "$f" "${f%.JPG}.rej.JPG"; echo "rejetee : $(basename "$f")"
+         done
+       fi; pause ;;
     5) if [ ${#panos[@]} -gt 0 ]; then panoramax_cli check-sequences "$OUT"; pause
        else echo "aucun panorama - etape 3 d'abord"; fi ;;
     6) if [ ${#panos[@]} -eq 0 ]; then echo "aucun panorama - etape 3 d'abord"

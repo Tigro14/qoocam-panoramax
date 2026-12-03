@@ -126,7 +126,7 @@ for tag, xoff in (("L", 0), ("R", half)):
     if len(pts) < 10:                                     # module 2026 : cercle = demi-cadre entier,
         P = np.zeros((0, 2))                              # presque pas de liseré noir -> fit sauté
     px = cx + P[:, 1] * np.cos(P[:, 0]); py = cy + P[:, 1] * np.sin(P[:, 0])
-    for _ in range(4):                                    # moindres carrés + purge des outliers
+    for _ in range(4 if len(P) >= 10 else 0):              # moindres carrés + purge des outliers
         A = np.c_[2 * px, 2 * py, np.ones(len(px))]
         b = px * px + py * py
         a, b2, c = np.linalg.lstsq(A, b, rcond=None)[0]
