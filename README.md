@@ -49,7 +49,11 @@ du déplacement (Panoramax recalcule l'orientation depuis la trace GPS), caméra
 ## 2. Traiter une sortie
 
 Débutant : une seule commande mène tout le processus (contrôle coutures → masques →
-stitch → tri des floues → vérification → upload), avec l'avancement affiché :
+stitch → tri des floues → vérification → upload), avec l'avancement affiché. Chaque
+étape reste accessible par son numéro (rejouable) ; le choix est prérempli sur la
+première étape pas encore faite — **Entrée** enchaîne donc naturellement une étape
+réussie vers la suivante. À l'upload, le choix de l'instance est demandé
+(`panoramax.ign.fr` par défaut, `panoramax.openstreetmap.fr` ou une autre URL) :
 
 ```bash
 ./run.sh brut/SEQUENCE
