@@ -14,7 +14,7 @@ for src in "${srcs[@]}"; do
   out="$OUT/$(basename "$src" .JPG)_eq.jpg"
   python3 blend_stitch.py "$src" "$out" "$W" "$H" || { echo "AVERTISSEMENT: stitch rate, saute $src" >&2; continue; }
   # le stitch jette les EXIF : on réinjecte GPS + horodatage + Make/Model de l'original
-  exiftool -quiet -overwrite_original -TagsFromFile "$src" \
+  exiftool -quiet -quiet -overwrite_original -TagsFromFile "$src" \
     '-EXIF:DateTimeOriginal' '-EXIF:SubSecTimeOriginal' '-EXIF:Make' '-EXIF:Model' '-GPS:all' "$out" || echo "AVERTISSEMENT: pas de GPS/EXIF réinjecté dans $out" >&2
 done
 echo "OK: $(ls "$OUT"/*_eq.jpg | wc -l) panoramas -> $OUT"
