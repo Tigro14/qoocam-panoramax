@@ -69,6 +69,8 @@ python3 make_dyn_mask.py 'brut/SEQUENCE/Interval_*.JPG'
                                          # masque nadir par vue (votre silhouette sous
                                          # l'appareil) — régénéré à chaque sortie
 ./pipeline.sh brut/SEQUENCE seq/SORTIE   # stitch pleine résolution + réinjection GPS
+                                          # (sortie native : 12672px pleine frame, 6336px
+                                          # si la caméra est en mode demi-cadre)
                                          # (~83 s/vue : 250 vues ≈ 35 min)
 python3 sharp.py seq/SORTIE              # liste les vues floues (mouvement de marche),
                                          # les supprimer avant d'uploader

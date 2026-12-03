@@ -43,7 +43,7 @@ def rig_calib(src):
             return dict(f=f32(o + 8), cx=f32(o + 12), cy=f32(o + 16),
                         k=[f32(o + 20 + 4 * i) for i in range(4)], R=Rm, yaw=yaw)
     return None
-half, fov, tmp = 6944, 197, f"/tmp/opencode/360-test/blend/{os.getpid()}"   # unique : sinon 2 runs
+fov, tmp = 197, f"/tmp/opencode/360-test/blend/{os.getpid()}"   # unique : sinon 2 runs
                                                     # parallèles écrivent les masques en cours de lecture
 os.makedirs(tmp, exist_ok=True)
 
@@ -57,6 +57,13 @@ if cal is None:
 src_im = cv2.imread(src)                            # uint8 : fits de cercle + échantillonnage
 srcf = src_im.astype(np.float32)
 SH_, SW_ = src_im.shape[:2]
+half = SH_                                          # demi-cadre (cercle fisheye) de CETTE source
+FP = sha_of(cal)                                    # empreinte AVANT tout scale (le nom des masques en depend)
+S = SW_ / 13888                                     # le blob LENS= est toujours ancre pleine frame 13888x6944
+if S != 1.0:                                        # mode demi-cadre (6944x3472, 3 déc. 2026) : lentilles
+    for _k in ('f', 'cx', 'cy'):                    # et cercles a demi-taille -> calibration scalee
+        cal[_k] *= S
+    print(f"source {SW_}x{SH_} != ancrage calibration 13888x6944 : geo x{S:g}")
 lam, th = np.meshgrid((np.arange(W) + 0.5) / W * 2 * np.pi,
                       (np.arange(H) + 0.5) / H * np.pi)   # directions sphériques, repère = axe lentille G
 deq = np.stack([np.sin(th) * np.cos(lam), np.sin(th) * np.sin(lam), np.cos(th)])
@@ -109,7 +116,7 @@ for tag, xoff in (("L", 0), ("R", half)):
     g = cv2.cvtColor(src_im[:, xoff:xoff + half], cv2.COLOR_BGR2GRAY)
     cx = cy = half / 2
     th = np.linspace(0, 2 * np.pi, 2880, endpoint=False)
-    rr = np.arange(half / 2 - 4, half / 2 - 472, -2)       # du bord du cadre vers le centre
+    rr = np.arange(half / 2 - 4, half / 2 - 472 * S, -2)   # du bord du cadre vers le centre
     pts = []
     for t in th:
         xs = (cx + rr * np.cos(t)).astype(int); ys = (cy + rr * np.sin(t)).astype(int)
@@ -120,7 +127,7 @@ for tag, xoff in (("L", 0), ("R", half)):
         if len(br) == 0 or br[0] == 0:
             continue
         r_edge = rr[br[0] - 1]
-        if 3150 < r_edge < half / 2 - 6:
+        if 3150 * S < r_edge < half / 2 - 6 * S:
             pts.append((t, r_edge))
     P = np.array(pts)
     if len(pts) < 10:                                     # module 2026 : cercle = demi-cadre entier,
@@ -137,7 +144,7 @@ for tag, xoff in (("L", 0), ("R", half)):
     if len(px) < 100:                                     # fit pas fiable -> cercle nominal entier
         a, b2, r0 = half / 2, half / 2, half / 2
     m = np.zeros((half, half), np.uint8)
-    cv2.circle(m, (int(round(a)), int(round(b2))), int(r0 - 8), 255, -1)   # -8 px : marge bord noir
+    cv2.circle(m, (int(round(a)), int(round(b2))), int(r0 - 8 * S), 255, -1)   # -8 px ancre : marge bord noir
     print(f"cercle {tag}: centre ({a:.0f},{b2:.0f}) px vs supposé ({half/2:.0f},{half/2:.0f}) | "
           f"r={r0:.0f} px ({len(px)} pts)")
     png = f"{tmp}/mask_{tag}.png"                            # debug
@@ -153,7 +160,9 @@ for tag, xoff in (("L", 0), ("R", half)):
 # d'une série (op_mask_<serie>.png, pleine frame source ; défaut = pas de masque). Warpé ici : mapL/mapR
 # sont libérés juste en dessous. Le masque de base est choisi par EMPREINTE de la calibration usine
 # (hash du blob LENS=, voir calib_fp.py) : reparation = autre empreinte = autre masque, sans y toucher.
-NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_%s.png' % sha_of(cal))
+# Les gabarits sont ancores pleine frame 13888x6944 : si la source est un mode demi-cadre, on redimensionne
+# le PNG et on scale les geometries codees (disques HEAD) par le meme facteur.
+NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_%s.png' % FP)
 if not os.path.exists(NADIR_MASK):                      # series d'avant le renommage par empreinte
     NADIR_MASK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'op_mask_mai2025.png')
 nadir_m = None
@@ -163,6 +172,8 @@ _f = _dyn if os.path.exists(_dyn) else (NADIR_MASK if os.path.exists(NADIR_MASK)
 print(f"masque nadir: {_f or 'AUCUN (silhouette du porteur conservee)'}")
 if _f:
     om = cv2.imread(_f, cv2.IMREAD_GRAYSCALE).astype(np.float32)
+    if om.shape[:2] != (SH_, SW_):                 # gabarit ancre -> ramene a la taille de la source
+        om = cv2.resize(om, (SW_, SH_), interpolation=cv2.INTER_NEAREST)
     nadir_m = [cv2.remap(om, mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT)
                for mx, my in (mapL, mapR)]
     # capot de crane (disques HEAD de make_op_mask.py) : la tete est fixe par rapport aux lentilles,
@@ -171,8 +182,8 @@ if _f:
     # suffit a ouvrir le trou. NOTE: ces disques (3900/10844, 5150, r850) decrient la MEME tete que
     # l'ellipse E de make_dyn_mask.py (3990/10934, 5500, 780x760) : changer l'un sans l'autre = tete a moitie masquee.
     yy2, xx2 = np.mgrid[0:om.shape[0], 0:om.shape[1]]
-    hd = (((xx2 - 3900)**2 + (yy2 - 5150)**2 < 850**2) |
-          ((xx2 - 10844)**2 + (yy2 - 5150)**2 < 850**2)).astype(np.float32) * 255
+    hd = (((xx2 - 3900 * S)**2 + (yy2 - 5150 * S)**2 < (850 * S)**2) |
+          ((xx2 - 10844 * S)**2 + (yy2 - 5150 * S)**2 < (850 * S)**2)).astype(np.float32) * 255
     nadir_hd = [cv2.remap(hd, mx, my, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT)
                 for mx, my in (mapL, mapR)]
     if os.environ.get('NDUMP') == '2':                 # debug : maps (2,5 GB, risque OOM)

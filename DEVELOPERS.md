@@ -63,6 +63,16 @@ Le gabarit est réglé visuellement sur une vue ; ses ellipses (tête, capot) do
 rester cohérentes avec les disques codés dans `blend_stitch.py` — changer l'un sans
 l'autre = tête à moitié masquée.
 
+**Mode demi-cadre** (3 déc. 2026, sources 6944×3472 au lieu de 13888×6944) : le blob
+`LENS=` est octet pour octet identique — la calibration usine reste ancrée pleine frame.
+Tout le monde en déduit l'échelle `S = largeur source / 13888` : `blend_stitch.py` scale
+f/cx/cy, la bande de scan du cercle et les marges ; `make_dyn_mask.py` scale ellipses et
+noyaux de morphologie (arrondis impairs) ; `make_op_mask.py` scale le gabarit qu'il
+produit ; `pipeline.sh` choisit la taille native (demi-cadre → 6336×3168). Les gabarits
+`op_mask_<sha>.png` restent stockés pleine frame et sont redimensionnés à la volée.
+Vérifié : `test_calib.py` stitch une vue demi-cadre (sans ça : IndexError hors bornes) et
+le gabarit demi-cadre généré natif est identique au gabarit pleine frame mis d'échelle.
+
 Autre effet mesuré de la réparation : le **cercle fisheye couvre désormais le demi-cadre
 entier** (centre (3472,3472), r = 3472 exactement — le module est mieux centré qu'avant)
 et le liseré noir qui protège le bord a disparu : il faisait 35–170 px selon l'azimut en
