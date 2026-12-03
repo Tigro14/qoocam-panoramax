@@ -61,7 +61,12 @@ gabarit (`make_op_mask.py`, nom dérivé automatiquement) → relancer, rien d'a
 
 Le gabarit est réglé visuellement sur une vue ; ses ellipses (tête, capot) doivent
 rester cohérentes avec les disques codés dans `blend_stitch.py` — changer l'un sans
-l'autre = tête à moitié masquée.
+l'autre = tête à moitié masquée. Il est réglé pour **l'empreinte optique, pas la pose** :
+à vélo (3 déc. 2026), l'avant-bras et le sac vus en bas de la lentille droite dépassaient
+la silhouette de marcheur → manche en fuite au nadir. D'où les ellipses `ARMS` de
+`make_op_mask.py` (non miroir, réglées par lentille), gabarit régénéré en union marche+vélo.
+Le défaut n'était pas la couleur des vêtements (casque blanc compris, tout ressort sombre
+en brut) mais bien la géométrie du gabarit.
 
 **Mode demi-cadre** (3 déc. 2026, sources 6944×3472 au lieu de 13888×6944) : le blob
 `LENS=` est octet pour octet identique — la calibration usine reste ancrée pleine frame.

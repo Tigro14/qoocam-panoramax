@@ -53,6 +53,10 @@ for hx in (3990, 3990 + 6944):                      # crane + meches (fuite 0000
                                                    # le capot nadir_hd de blend_stitch couvre deja le crane
 for hx in (3190, 3190 + 6944):                      # chaussure/jambe vues de l'autre lentille (fuite 000053 R(10135,6085))
     E |= ((xx_ - hx * S) / (200 * S))**2 + ((yy_ - 6085 * S) / (150 * S))**2 < 1.0
+for hx, hy, rx, ry in ((4300, 6300, 1150, 800), (9900, 6550, 1150, 560), (5150, 5450, 560, 360)):
+    # bras/mains sur le cintre, pose velo (fuite 2026-12-03) : manteau au soleil -> p90>30 et
+    # L>40 par endroits, le dyn le rejette -> trou fixe. Coherent avec ARMS de make_op_mask.py.
+    E |= ((xx_ - hx * S) / (rx * S))**2 + ((yy_ - hy * S) / (ry * S))**2 < 1.0
 _lx = (xx_ % (6944 * S)) - 3472 * S                 # capot de l'appareil + reflets sur la berge du
 E |= (np.abs(_lx) < 760 * S) & (yy_ > 6322 * S) & (yy_ < 6832 * S)   # cercle nadir : arc sombre au bas du rendu
                                                    # (fuites 000053 L(3483..4169) R(9762..10449),

@@ -17,11 +17,17 @@ ELL = (3910, 6130, 1000, 950)   # 1250x1180 -> 1000x950 (2026-12-02 : l'excès e
                                  # ressortait en pics de faux-sol géants au rendu, reproche "mamelon")
 HEAD = (3900, 5150, 850)          # cercle sur le haut de la tete (trou plus petit qu'une grande
                                   # ellipse, mais qui couvre le crane)
+# ellipses bras/sac de vélo (fuite 2026-12-03 : avant-bras et sac vus en bas à gauche de la
+# lentille droite, hors silhouette de marcheur) — non miroir, réglés par lentille.
+ARMS = ((4300, 6300, 1150, 800), (9900, 6550, 1150, 560), (5150, 5450, 560, 360))
 ELL = tuple(v * S for v in ELL)
 HEAD = tuple(v * S for v in HEAD)
 m = np.zeros((H, W), np.uint8)
 HW = W // 2                                  # les deux lentilles sont cote a cote, meme orientation
 for e in (ELL, (ELL[0] + HW, *ELL[1:])):
+    cv2.ellipse(m, (int(e[0]), int(e[1])), (int(e[2]), int(e[3])), 0, 0, 360, 255, -1)
+for e in ARMS:
+    e = tuple(v * S for v in e)
     cv2.ellipse(m, (int(e[0]), int(e[1])), (int(e[2]), int(e[3])), 0, 0, 360, 255, -1)
 for h in (HEAD, (HEAD[0] + HW, *HEAD[1:])):
     cv2.circle(m, (int(h[0]), int(h[1])), int(h[2]), 255, -1)
