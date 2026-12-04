@@ -649,6 +649,85 @@ for ch in range(3):                                 # par canal, float32 : float
 out = np.clip(res, 0, 255).astype(np.uint8)
 del res                                         # 2 Go de float64 : le faux-sol multi-echelles en a besoin
 
+# --- roll : la canne etait tenue de travers (serie a velo 2026-12-03 : horizon incline 2-6 deg selon
+# la vue, sauts de 1-2,5 deg entre vues consecutives -> ressaut d'horizontalite visible). L'horizon
+# du rendu est ajuste en grand cercle (cretes d'aretes a gradient vertical pres de l'equateur :
+# toits, berges), la normale de ce plan est la verticale -> rotation de la sphere. 2 passes : le 1er
+# fit est contamine (toits proches, fausses horizontales), la 2e converge sur le residu
+# (4,2 deg -> 0,8 deg, vue 133843-000016). Le trou nadir (repere lentilles) est remape pareil.
+ROLL = True
+
+def fit_horizon(g):
+    H2, W2 = g.shape
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0); gy = cv2.Sobel(g, cv2.CV_32F, 0, 1)
+    mag = np.hypot(gx, gy); ang = np.arctan2(gy, gx)
+    band = slice(int(H2 * 0.40), int(H2 * 0.60))
+    xs, ys = [], []
+    for x0 in range(0, W2, W2 // 48):
+        sm = mag[band, x0:x0 + W2 // 48]
+        iy, ix = np.nonzero(sm > np.percentile(sm, 99.0))
+        if len(iy) < 40:
+            continue
+        da = np.abs(np.angle(np.exp(1j * (ang[band, x0:x0 + W2 // 48][iy, ix] - np.pi / 2))))
+        sel = da < 0.35
+        if sel.sum() > 20:
+            xs.append(x0 + ix[sel].mean()); ys.append(band.start + iy[sel].mean())
+    if len(xs) < 12:
+        return None
+    t = 2 * np.pi * np.array(xs) / W2
+    A = np.c_[np.ones(len(xs)), np.sin(t), np.cos(t)]
+    ys = np.array(ys)
+    keep = np.ones(len(xs), bool)
+    for _ in range(3):                           # fit robuste : les cretes qui ne sont pas l'horizon
+        c0, s1, c1 = np.linalg.lstsq(A[keep], ys[keep], rcond=None)[0]   # (toits proches, fils) sautent
+        res = np.abs(ys - A @ np.array([c0, s1, c1]))
+        med = np.median(res[keep])
+        nk = keep & (res < med + 2.5 * (np.median(np.abs(res[keep] - med)) + 1e-3))
+        if nk.sum() < 10 or (nk == keep).all():
+            break
+        keep = nk
+    pts = []
+    for f in (0.0, 0.25, 0.5):                   # 3 points du grand cercle -> normale = verticale
+        t2 = 2 * np.pi * f
+        lat = -(c0 + s1 * np.sin(t2) + c1 * np.cos(t2)) * np.pi / H2
+        pts.append(np.array([np.cos(lat) * np.sin(t2), np.cos(lat) * np.cos(t2), np.sin(lat)]))
+    u = np.cross(pts[1] - pts[0], pts[2] - pts[0])
+    u /= np.linalg.norm(u)
+    return u if u[2] > 0 else -u
+
+roll_map = None
+if ROLL:
+    tilt_tot = 0.0
+    for _ in range(2):
+        u = fit_horizon(cv2.cvtColor(out, cv2.COLOR_BGR2GRAY))
+        if u is None:
+            break
+        tilt = float(np.degrees(np.arccos(np.clip(u[2], -1, 1))))
+        if tilt < 0.3 or tilt > 12.0:            # deja droit, ou fit aberrant (nuit, scene lisse)
+            break
+        ax = np.cross(u, [0.0, 0.0, 1.0]); s = float(np.linalg.norm(ax))
+        ax = ax / s
+        a = np.arctan2(s, float(u[2]))
+        K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+        Rm = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * (K @ K)
+        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+        lat = (0.5 - yy / H) * np.pi; lng = xx / W * 2 * np.pi
+        d = np.stack([np.cos(lat) * np.sin(lng), np.cos(lat) * np.cos(lng), np.sin(lat)])
+        src = np.einsum('ij,jhw->ihw', Rm.T, d)  # sortie d <- source R^T d
+        rmx = (((np.arctan2(src[0], src[1]) / (2 * np.pi)) % 1.0) * W).astype(np.float32)
+        rmy = np.clip((0.5 - np.arcsin(np.clip(src[2], -1, 1)) / np.pi) * H, 0, H - 1).astype(np.float32)
+        out = cv2.remap(out, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+        if roll_map is None:
+            roll_map = (rmx, rmy)
+        else:                                    # rotation cumulee pour les masques nadir
+            pmx, pmy = roll_map
+            roll_map = (cv2.remap(pmx, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP),
+                        cv2.remap(pmy, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))
+        tilt_tot += tilt
+    if tilt_tot:
+        print(f"roll : horizon redresse {tilt_tot:.2f} deg")
+tick('roll horizon')
+
 # --- nadir : suppression du porteur. masque = silhouette (ellipse reglee sur la source, voir
 # make_op_mask.py) fixe dans le repere des lentilles, warpée plus haut. Le trou est rebouche par un
 # faux-sol synthetique (niveau/contraste du sol reel de chaque ligne + relief bruite).
@@ -676,6 +755,10 @@ if nadir_m is not None:
             hdR = cv2.remap(hdR.astype(np.uint8), mapx, mapy, cv2.INTER_NEAREST, borderMode=cv2.BORDER_CONSTANT) > 0
         need |= (hdL > 96) & mL | (hdR > 96) & mR
         del hdL, hdR
+    if roll_map is not None:                     # la sphere a tourne (roll) : le trou doit suivre
+        rmx, rmy = roll_map
+        need = cv2.remap(need.astype(np.uint8), rmx, rmy,
+                         cv2.INTER_NEAREST, borderMode=cv2.BORDER_WRAP) > 0
     # clamp 2026-12-02 : l'ombre portee (fixe en repere lentille -> noyau p90) soudait une voiture
     # voisine au corps -> mamelon de faux-sol geant a l'oppose de la couture (reproche 000053).
     # Le trou est borne a la colonne du porteur (pres de la couture, x< W/3 ou x>= 2W/3) + calotte
