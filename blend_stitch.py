@@ -679,8 +679,8 @@ if ROLL:
         tilt = float(np.degrees(np.linalg.norm(p)))
         if tilt < 0.3:
             pass                                      # deja d'aplomb
-        elif tilt > 12.0:
-            print(f"roll : bascule IMU {tilt:.1f} deg aberrante, ignoree")
+        elif tilt > 30.0:
+            print(f"roll : bascule IMU {tilt:.1f} deg aberrante, ignoree")  # choc/saturation, pas une canne
         else:
             ax = np.cross([0.0, 0.0, 1.0], p / np.linalg.norm(p))
             K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
