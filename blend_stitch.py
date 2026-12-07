@@ -649,84 +649,53 @@ for ch in range(3):                                 # par canal, float32 : float
 out = np.clip(res, 0, 255).astype(np.uint8)
 del res                                         # 2 Go de float64 : le faux-sol multi-echelles en a besoin
 
-# --- roll : la canne etait tenue de travers (serie a velo 2026-12-03 : horizon incline 2-6 deg selon
-# la vue, sauts de 1-2,5 deg entre vues consecutives -> ressaut d'horizontalite visible). L'horizon
-# du rendu est ajuste en grand cercle (cretes d'aretes a gradient vertical pres de l'equateur :
-# toits, berges), la normale de ce plan est la verticale -> rotation de la sphere. 2 passes : le 1er
-# fit est contamine (toits proches, fausses horizontales), la 2e converge sur le residu
-# (4,2 deg -> 0,8 deg, vue 133843-000016). Le trou nadir (repere lentilles) est remape pareil.
+# --- roll : la canne etait tenue de travers (serie a velo 2026-12-03 : 2-10 deg selon la vue,
+# jusqu'a 25 deg). L'accelerometre embarque est enregistre dans l'EXIF (champ IMUHEX : 3 axes
+# int16 a 2048 LSB/g, module exactement 1 g) -> verticale vraie, independante de la scene.
+# L'ajustement d'horizon par cretes d'aretes etait inutilisable en ville (toits, quais : le
+# fit partait a l'oppose de la bascule, residu de cretes 40-80 px) et son sens de rotation
+# etait inverse (residuel mesure sur les verticales monde : 5,7 deg -> 8,5 deg, soit x1,8).
+# Bascule p = (a0, a2)/|a| (axes boitier -> rendu) : seule des 4 hypothases possibles qui
+# fonctionne (seq 145545, residuel vertical 5,7 -> 3,5 deg, les autres 6,1-10,6) et rendus
+# d'aplomb a l'oeil. Rotation de la sphere autour de z ^ p d'angle |p| (sens verifie : il
+# enleve p au rendu). Le trou nadir (repere lentilles) est remape pareil.
 ROLL = True
 
-def fit_horizon(g):
-    H2, W2 = g.shape
-    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0); gy = cv2.Sobel(g, cv2.CV_32F, 0, 1)
-    mag = np.hypot(gx, gy); ang = np.arctan2(gy, gx)
-    band = slice(int(H2 * 0.40), int(H2 * 0.60))
-    xs, ys = [], []
-    for x0 in range(0, W2, W2 // 48):
-        sm = mag[band, x0:x0 + W2 // 48]
-        iy, ix = np.nonzero(sm > np.percentile(sm, 99.0))
-        if len(iy) < 40:
-            continue
-        da = np.abs(np.angle(np.exp(1j * (ang[band, x0:x0 + W2 // 48][iy, ix] - np.pi / 2))))
-        sel = da < 0.35
-        if sel.sum() > 20:
-            xs.append(x0 + ix[sel].mean()); ys.append(band.start + iy[sel].mean())
-    if len(xs) < 12:
+def imu_tilt(path):
+    """(px, py) en radians : bascule de l'appareil donnee par l'accelerometre EXIF, sinon None."""
+    m = re.search(rb'IMUHEX=([0-9a-fA-F]+)', open(path, 'rb').read(8192))
+    if not m:
         return None
-    t = 2 * np.pi * np.array(xs) / W2
-    A = np.c_[np.ones(len(xs)), np.sin(t), np.cos(t)]
-    ys = np.array(ys)
-    keep = np.ones(len(xs), bool)
-    for _ in range(3):                           # fit robuste : les cretes qui ne sont pas l'horizon
-        c0, s1, c1 = np.linalg.lstsq(A[keep], ys[keep], rcond=None)[0]   # (toits proches, fils) sautent
-        res = np.abs(ys - A @ np.array([c0, s1, c1]))
-        med = np.median(res[keep])
-        nk = keep & (res < med + 2.5 * (np.median(np.abs(res[keep] - med)) + 1e-3))
-        if nk.sum() < 10 or (nk == keep).all():
-            break
-        keep = nk
-    pts = []
-    for f in (0.0, 0.25, 0.5):                   # 3 points du grand cercle -> normale = verticale
-        t2 = 2 * np.pi * f
-        lat = -(c0 + s1 * np.sin(t2) + c1 * np.cos(t2)) * np.pi / H2
-        pts.append(np.array([np.cos(lat) * np.sin(t2), np.cos(lat) * np.cos(t2), np.sin(lat)]))
-    u = np.cross(pts[1] - pts[0], pts[2] - pts[0])
-    u /= np.linalg.norm(u)
-    return u if u[2] > 0 else -u
+    a = np.frombuffer(bytes.fromhex(m.group(1).decode())[6:12], dtype='<i2').astype(float)
+    n = float(np.linalg.norm(a))                      # 0-5 = gyro, 6-11 = accelero (g = 2048)
+    if n < 1000 or abs(a[1]) < 0.7 * n:                # gravite pas exploitable (choc, saturation)
+        return None
+    return a[[0, 2]] / n
 
 roll_map = None
 if ROLL:
-    tilt_tot = 0.0
-    for _ in range(2):
-        u = fit_horizon(cv2.cvtColor(out, cv2.COLOR_BGR2GRAY))
-        if u is None:
-            break
-        tilt = float(np.degrees(np.arccos(np.clip(u[2], -1, 1))))
-        if tilt < 0.3 or tilt > 12.0:            # deja droit, ou fit aberrant (nuit, scene lisse)
-            break
-        ax = np.cross(u, [0.0, 0.0, 1.0]); s = float(np.linalg.norm(ax))
-        ax = ax / s
-        a = np.arctan2(s, float(u[2]))
-        K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
-        Rm = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * (K @ K)
-        yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
-        lat = (0.5 - yy / H) * np.pi; lng = xx / W * 2 * np.pi
-        d = np.stack([np.cos(lat) * np.sin(lng), np.cos(lat) * np.cos(lng), np.sin(lat)])
-        src = np.einsum('ij,jhw->ihw', Rm.T, d)  # sortie d <- source R^T d
-        rmx = (((np.arctan2(src[0], src[1]) / (2 * np.pi)) % 1.0) * W).astype(np.float32)
-        rmy = np.clip((0.5 - np.arcsin(np.clip(src[2], -1, 1)) / np.pi) * H, 0, H - 1).astype(np.float32)
-        out = cv2.remap(out, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
-        if roll_map is None:
-            roll_map = (rmx, rmy)
-        else:                                    # rotation cumulee pour les masques nadir
-            pmx, pmy = roll_map
-            roll_map = (cv2.remap(pmx, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP),
-                        cv2.remap(pmy, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))
-        tilt_tot += tilt
-    if tilt_tot:
-        print(f"roll : horizon redresse {tilt_tot:.2f} deg")
-tick('roll horizon')
+    p = imu_tilt(src)
+    if p is not None:
+        tilt = float(np.degrees(np.linalg.norm(p)))
+        if tilt < 0.3:
+            pass                                      # deja d'aplomb
+        elif tilt > 12.0:
+            print(f"roll : bascule IMU {tilt:.1f} deg aberrante, ignoree")
+        else:
+            ax = np.cross([0.0, 0.0, 1.0], p / np.linalg.norm(p))
+            K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+            a = float(np.linalg.norm(p))
+            Rm = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * (K @ K)
+            yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
+            lat = (0.5 - yy / H) * np.pi; lng = xx / W * 2 * np.pi
+            d = np.stack([np.cos(lat) * np.sin(lng), np.cos(lat) * np.cos(lng), np.sin(lat)])
+            src_d = np.einsum('ij,jhw->ihw', Rm.T, d)  # sortie d <- source R^T d
+            rmx = (((np.arctan2(src_d[0], src_d[1]) / (2 * np.pi)) % 1.0) * W).astype(np.float32)
+            rmy = np.clip((0.5 - np.arcsin(np.clip(src_d[2], -1, 1)) / np.pi) * H, 0, H - 1).astype(np.float32)
+            out = cv2.remap(out, rmx, rmy, cv2.INTER_LINEAR, borderMode=cv2.BORDER_WRAP)
+            roll_map = (rmx, rmy)                     # rotation reportee sur les masques nadir
+            print(f"roll : appareil incline de {tilt:.2f} deg (accelerometre), sphere redressee")
+tick('roll accelerometre')
 
 # --- nadir : suppression du porteur. masque = silhouette (ellipse reglee sur la source, voir
 # make_op_mask.py) fixe dans le repere des lentilles, warpée plus haut. Le trou est rebouche par un
